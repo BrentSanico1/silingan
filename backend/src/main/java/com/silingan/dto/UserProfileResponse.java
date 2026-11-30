@@ -15,6 +15,8 @@ public record UserProfileResponse(
         String bio,
         Long barangayId,
         String barangayName,
+        boolean locationVerified,
+        boolean locationConfirmedByUser,
         Instant updatedAt,
         Instant passwordChangedAt
 ) {
@@ -29,6 +31,8 @@ public record UserProfileResponse(
                 user.getBio(),
                 user.getBarangay() != null ? user.getBarangay().getId() : null,
                 user.getBarangay() != null ? user.getBarangay().getName() : null,
+                user.isLocationVerified(),
+                user.isLocationConfirmedByUser(),
                 user.getUpdatedAt(),
                 user.getPasswordChangedAt()
         );

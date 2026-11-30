@@ -18,6 +18,10 @@ public class Barangay {
 
     private String description;
 
+    /** GeoJSON Polygon defining the geographic area used by FR-003 and FR-023. */
+    @Column(name = "boundary_geo_json", columnDefinition = "TEXT")
+    private String boundaryGeoJson;
+
     public Barangay() {}
 
     public Barangay(Long id, String name, String description) {
@@ -48,5 +52,13 @@ public class Barangay {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getBoundaryGeoJson() {
+        return boundaryGeoJson;
+    }
+
+    public void setBoundaryGeoJson(String boundaryGeoJson) {
+        this.boundaryGeoJson = boundaryGeoJson;
     }
 }

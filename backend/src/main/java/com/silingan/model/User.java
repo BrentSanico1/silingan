@@ -25,6 +25,14 @@ public class User {
     private Double latitude;
     private Double longitude;
 
+    /** True only after the device location has been checked against the selected boundary. */
+    @Column(name = "location_verified", columnDefinition = "boolean default false not null")
+    private boolean locationVerified;
+
+    /** User-declared residency fallback when browser GPS is unavailable or inaccurate. */
+    @Column(name = "location_confirmed_by_user", columnDefinition = "boolean default false not null")
+    private boolean locationConfirmedByUser;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "barangay_id")
     private Barangay barangay;
@@ -120,6 +128,22 @@ public class User {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public boolean isLocationVerified() {
+        return locationVerified;
+    }
+
+    public void setLocationVerified(boolean locationVerified) {
+        this.locationVerified = locationVerified;
+    }
+
+    public boolean isLocationConfirmedByUser() {
+        return locationConfirmedByUser;
+    }
+
+    public void setLocationConfirmedByUser(boolean locationConfirmedByUser) {
+        this.locationConfirmedByUser = locationConfirmedByUser;
     }
 
     public Barangay getBarangay() {

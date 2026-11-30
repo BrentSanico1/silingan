@@ -2,6 +2,9 @@ package com.silingan.controller;
 
 import com.silingan.dto.AuthResponse;
 import com.silingan.dto.ChangePasswordRequest;
+import com.silingan.dto.LocationVerificationRequest;
+import com.silingan.dto.LocationConfirmationRequest;
+import com.silingan.dto.SelectBarangayRequest;
 import com.silingan.dto.UpdateProfileRequest;
 import com.silingan.dto.UserProfileResponse;
 import com.silingan.model.User;
@@ -41,6 +44,37 @@ public class UserController {
     public ResponseEntity<UserProfileResponse> updateProfile(Authentication authentication,
                                                              @Valid @RequestBody UpdateProfileRequest request) {
         User user = userService.updateProfile(authentication.getName(), request);
+        return ResponseEntity.ok(UserProfileResponse.from(user));
+    }
+
+    /** Saves a first-time user's choice from the registered barangay list (FR-002). */
+    @PutMapping("/me/barangay")
+    public ResponseEntity<UserProfileResponse> selectBarangay(Authentication authentication,
+                                                               @Valid @RequestBody SelectBarangayRequest request) {
+        User user = userService.selectBarangay(authentication.getName(), request);
+        return ResponseEntity.ok(UserProfileResponse.from(user));
+    }
+
+    /** Clears an unverified onboarding choice so the user can choose another barangay. */
+    @DeleteMapping("/me/barangay")
+    public ResponseEntity<UserProfileResponse> clearBarangay(Authentication authentication) {
+        User user = userService.clearUnverifiedBarangay(authentication.getName());
+        return ResponseEntity.ok(UserProfileResponse.from(user));
+    }
+
+    /** Requests FR-003's server-side point-in-polygon verification. */
+    @PutMapping("/me/location-verification")
+    public ResponseEntity<UserProfileResponse> verifyLocation(Authentication authentication,
+                                                               @Valid @RequestBody LocationVerificationRequest request) {
+        User user = userService.verifyLocation(authentication.getName(), request);
+        return ResponseEntity.ok(UserProfileResponse.from(user));
+    }
+
+    /** Soft FR-004 fallback: a resident may confirm their selected barangay if GPS is unavailable. */
+    @PutMapping("/me/location-confirmation")
+    public ResponseEntity<UserProfileResponse> confirmResidency(Authentication authentication,
+                                                                @Valid @RequestBody LocationConfirmationRequest request) {
+        User user = userService.confirmBarangayResidency(authentication.getName(), request);
         return ResponseEntity.ok(UserProfileResponse.from(user));
     }
 
