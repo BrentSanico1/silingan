@@ -2,6 +2,8 @@ package com.silingan;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.silingan.repository.PasswordResetTokenRepository;
+import com.silingan.repository.BarangayRepository;
+import com.silingan.model.Barangay;
 import com.silingan.service.MailService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,6 +46,7 @@ class ProfileAndPasswordIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PasswordResetTokenRepository tokenRepository;
+    @Autowired BarangayRepository barangayRepository;
     @MockBean MailService mailService;
 
     // ---------- helpers ----------
@@ -169,6 +172,70 @@ class ProfileAndPasswordIntegrationTest {
         getMe(victimToken).andExpect(jsonPath("$.name").value("Juan dela Cruz"));
         // There is no route that addresses another user's profile by id.
         put("/api/users/1", Map.of("name", "Attacker"), attackerToken).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void newUserCanListAndSelectOneRegisteredBarangayOnly() throws Exception {
+        Barangay barangay = barangayRepository.save(new Barangay(null, "Barangay Lahug", "Cebu City"));
+        String token = register(uniqueEmail(), "RESIDENT");
+
+        mvc.perform(get("/api/barangays").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(barangay.getId()))
+                .andExpect(jsonPath("$[0].name").value("Barangay Lahug"));
+        mvc.perform(get("/api/barangays")).andExpect(status().isUnauthorized());
+
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.barangayId").value(barangay.getId()))
+                .andExpect(jsonPath("$.barangayName").value("Barangay Lahug"));
+        getMe(token).andExpect(jsonPath("$.barangayName").value("Barangay Lahug"));
+
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyAdminsCanRegisterBarangaysWithValidPolygonBoundaries() throws Exception {
+        String boundary = "{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.32]]]}";
+        String barangayName = "Barangay " + UUID.randomUUID();
+        String adminToken = register(uniqueEmail(), "ADMIN");
+
+        post("/api/admin/barangays", Map.of("name", barangayName, "description", "Cebu City",
+                "boundaryGeoJson", boundary), adminToken)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value(barangayName));
+
+        String residentToken = register(uniqueEmail(), "RESIDENT");
+        post("/api/admin/barangays", Map.of("name", "Unauthorized Barangay", "boundaryGeoJson", boundary), residentToken)
+                .andExpect(status().isForbidden());
+        post("/api/admin/barangays", Map.of("name", "Broken Boundary", "boundaryGeoJson",
+                "{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.34]]]}"), adminToken)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void locationCanBeGpsVerifiedOrConfirmedByTheResident() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Location Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.32]]]}");
+        barangay = barangayRepository.save(barangay);
+
+        String insideToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), insideToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-verification", Map.of("latitude", 10.325, "longitude", 123.905), insideToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationVerified").value(true));
+
+        String outsideToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), outsideToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-verification", Map.of("latitude", 10.40, "longitude", 123.95), outsideToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationVerified").value(false));
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), outsideToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.locationConfirmedByUser").value(true));
     }
 
     // ---------- Change password ----------

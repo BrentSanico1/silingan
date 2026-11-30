@@ -5,6 +5,10 @@ import ForgotPassword from './components/ForgotPassword.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import ProfilePage from './components/ProfilePage.jsx';
 import ChangePassword from './components/ChangePassword.jsx';
+import BarangaySelection from './components/BarangaySelection.jsx';
+import BarangayAdministration from './components/BarangayAdministration.jsx';
+import LocationVerification from './components/LocationVerification.jsx';
+import { apiFetch } from './api.js';
 
 const isResetPath = () => window.location.pathname.replace(/\/+$/, '') === '/reset-password';
 
@@ -39,6 +43,9 @@ export default function App() {
   const [authView, setAuthView] = useState(() => (isResetPath() ? 'reset' : 'auth'));
   const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const [notice, setNotice] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('oauth_error') || '');
+  const [profile, setProfile] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const [profileReload, setProfileReload] = useState(0);
 
   useEffect(() => {
     if (googleLogin || window.location.hash.startsWith('#oauth_error=')) {
@@ -61,6 +68,28 @@ export default function App() {
       localStorage.removeItem('silingan_token');
     }
   }, [token]);
+
+  useEffect(() => {
+    if (!user || !token) {
+      setProfile(null);
+      setProfileError('');
+      return;
+    }
+    let active = true;
+    setProfileError('');
+    apiFetch('/api/users/me', { token })
+      .then((loadedProfile) => {
+        if (!active) return;
+        setProfile(loadedProfile);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err.status === 401) handleUnauthorized(err.message);
+        else setProfileError(err.message || 'Unable to load your account.');
+      });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.email, profileReload]);
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -276,6 +305,52 @@ export default function App() {
     );
   }
 
+  if (!profile) {
+    if (profileError) {
+      return (
+        <div style={styles.authContainer}>
+          <div style={styles.authCard}>
+            <div style={styles.headerArea}>
+              <h1 style={styles.logoTitle}>Unable to load your account</h1>
+              <p style={styles.subTitle}>The server could not retrieve your profile.</p>
+            </div>
+            <div style={styles.errorBox}>{profileError}</div>
+            <button style={styles.submitBtn} onClick={() => setProfileReload((count) => count + 1)}>Try Again</button>
+            <button style={{ ...styles.logoutBtn, width: '100%', marginTop: '14px' }} onClick={handleLogout}>Log Out</button>
+          </div>
+        </div>
+      );
+    }
+    return <div style={styles.authContainer}><p style={styles.hint}>Loading your account...</p></div>;
+  }
+
+  if (!profile.barangayId && user.role !== 'ADMIN') {
+    return (
+      <BarangaySelection
+        token={token}
+        onUnauthorized={handleUnauthorized}
+        onLogout={handleLogout}
+        onSelected={(selected) => {
+          setProfile(selected);
+          setUser({ ...user, name: selected.name });
+        }}
+      />
+    );
+  }
+
+  if (!profile.locationVerified && !profile.locationConfirmedByUser && user.role !== 'ADMIN') {
+    return (
+      <LocationVerification
+        token={token}
+        barangayName={profile.barangayName}
+        onUnauthorized={handleUnauthorized}
+        onLogout={handleLogout}
+        onVerified={(verifiedProfile) => setProfile(verifiedProfile)}
+        onChooseBarangay={(updatedProfile) => setProfile(updatedProfile)}
+      />
+    );
+  }
+
   return (
     <div style={styles.appLayout}>
       <header style={styles.navbar}>
@@ -488,14 +563,7 @@ export default function App() {
           )}
 
           {activeTab === 'admin' && user.role === 'ADMIN' && (
-            <div style={styles.roleDetailBox}>
-              <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '12px' }}>Platform Administration Console</h3>
-              <p style={{ color: '#6b7280', marginBottom: '16px' }}>Register new barangays, define boundary polygons, and assign official credentials.</p>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <button style={{ ...styles.submitBtn, width: 'auto', padding: '8px 16px' }}>+ Register New Barangay</button>
-                <button style={{ ...styles.submitBtn, width: 'auto', padding: '8px 16px', background: '#374151' }}>Manage Role Assignments</button>
-              </div>
-            </div>
+            <BarangayAdministration token={token} onUnauthorized={handleUnauthorized} />
           )}
 
           {activeTab === 'profile' && (

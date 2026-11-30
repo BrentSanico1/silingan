@@ -59,6 +59,12 @@ Password policy (registration, change, and reset): 8–72 characters, with at le
 | POST | `/api/auth/forgot-password` | Public | Request a reset link |
 | GET | `/api/auth/reset-password/validate?token=` | Public | Check a reset link |
 | POST | `/api/auth/reset-password` | Public | Set a new password with a reset token |
+| GET | `/api/barangays` | Bearer | List registered barangays for onboarding |
+| PUT | `/api/users/me/barangay` | Bearer | Save a first-time barangay selection |
+| DELETE | `/api/users/me/barangay` | Bearer | Clear an unverified selection and choose another barangay |
+| PUT | `/api/users/me/location-verification` | Bearer | Verify device coordinates against the selected barangay boundary |
+| PUT | `/api/users/me/location-confirmation` | Bearer | Record resident confirmation when GPS cannot verify the boundary |
+| POST | `/api/admin/barangays` | Admin Bearer | Register a barangay with a GeoJSON Polygon boundary |
 
 ### Email configuration for reset links
 
