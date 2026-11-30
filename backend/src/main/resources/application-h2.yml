@@ -1,5 +1,5 @@
 # Local profile that runs the backend against an in-memory H2 database
-# instead of Supabase. Start with: mvn spring-boot:run -Dspring-boot.run.profiles=h2
+# instead of Supabase. From backend/: .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2
 # Data is lost when the server stops. Also used by the automated tests.
 spring:
   datasource:

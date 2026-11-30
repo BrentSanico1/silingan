@@ -2,10 +2,7 @@
 target/
 *.class
 
-# Maven
-.mvn/
-mvnw
-mvnw.cmd
+# Keep the Maven wrapper scripts and configuration in version control.
 
 # Node / Frontend
 frontend/node_modules/
