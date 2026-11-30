@@ -8,12 +8,28 @@ import ChangePassword from './components/ChangePassword.jsx';
 
 const isResetPath = () => window.location.pathname.replace(/\/+$/, '') === '/reset-password';
 
+function readGoogleLoginResult() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const token = params.get('oauth_token');
+  if (!token) return null;
+  return {
+    token,
+    user: {
+      email: params.get('oauth_email') || '',
+      name: params.get('oauth_name') || '',
+      role: params.get('oauth_role') || 'RESIDENT'
+    }
+  };
+}
+
 export default function App() {
+  const [googleLogin] = useState(readGoogleLoginResult);
   const [user, setUser] = useState(() => {
+    if (googleLogin) return googleLogin.user;
     const saved = localStorage.getItem('silingan_user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [token, setToken] = useState(() => localStorage.getItem('silingan_token') || '');
+  const [token, setToken] = useState(() => googleLogin?.token || localStorage.getItem('silingan_token') || '');
   const [isRegistering, setIsRegistering] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'RESIDENT' });
   const [error, setError] = useState('');
@@ -22,7 +38,13 @@ export default function App() {
   // Screens shown when signed out: 'auth' (sign in / register), 'forgot', 'reset'
   const [authView, setAuthView] = useState(() => (isResetPath() ? 'reset' : 'auth'));
   const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('oauth_error') || '');
+
+  useEffect(() => {
+    if (googleLogin || window.location.hash.startsWith('#oauth_error=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [googleLogin]);
 
   useEffect(() => {
     if (user) {
@@ -223,6 +245,25 @@ export default function App() {
               {loading ? 'Processing...' : (isRegistering ? 'Register Account' : 'Sign In')}
             </button>
           </form>
+
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '18px 0', color: '#94a3b8', fontSize: '13px' }}>
+              <span style={{ height: '1px', background: '#e2e8f0', flex: 1 }} />
+              or
+              <span style={{ height: '1px', background: '#e2e8f0', flex: 1 }} />
+            </div>
+            <a
+              href="http://localhost:8080/oauth2/authorization/google"
+              style={{ display: 'block', boxSizing: 'border-box', width: '100%', padding: '11px 16px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1e293b', background: '#fff', textAlign: 'center', textDecoration: 'none', fontWeight: 600 }}
+            >
+              {isRegistering ? 'Sign up with Google' : 'Sign in with Google'}
+            </a>
+            {isRegistering && (
+              <p style={{ ...styles.hint, textAlign: 'center', marginTop: '8px' }}>
+                New Google accounts are created as residents.
+              </p>
+            )}
+          </>
 
           <div style={styles.mockHint}>
             <strong>Default SRS Roles to test:</strong>

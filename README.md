@@ -74,11 +74,31 @@ $env:MAIL_FROM = "your.address@gmail.com"
 
 If `SPRING_MAIL_HOST` is not set, the backend writes the reset link to its console log (`Password reset link for ...`) so the flow can still be tested locally.
 
-### Running without Supabase / automated tests
+### Google sign-in configuration
+
+Google sign-in is available on the login screen. Create a Google OAuth 2.0 **Web application** client, then add this authorized redirect URI in Google Cloud Console:
+
+```
+http://localhost:8080/login/oauth2/code/google
+```
+
+Set the credentials before starting the backend. Do not commit them:
 
 ```powershell
-mvn spring-boot:run "-Dspring-boot.run.profiles=h2"   # in-memory H2 database, data resets on restart
-mvn test                                             # 10 API integration tests for Increments 1 and 2
+$env:GOOGLE_CLIENT_ID = "your-client-id.apps.googleusercontent.com"
+$env:GOOGLE_CLIENT_SECRET = "your-client-secret"
+```
+
+Google identities use the same local account when the verified Google email matches an existing account. New Google users are created with the `RESIDENT` role; Google login cannot assign official or administrator access.
+
+### Running without Supabase / automated tests
+
+From the repository root:
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"   # in-memory H2 database, data resets on restart
+.\mvnw.cmd test                                             # 10 API integration tests for Increments 1 and 2
 ```
 
 Screenshots of every step are in [docs/screenshots](docs/screenshots). The completion report is [docs/Increment-2-Completion-Report.pdf](docs/Increment-2-Completion-Report.pdf).
@@ -95,33 +115,50 @@ Screenshots of every step are in [docs/screenshots](docs/screenshots). The compl
 
 ## 🚀 Setup & Execution Instructions
 
+### Project structure
+
+```text
+silingan/
+├── backend/
+│   ├── pom.xml
+│   ├── mvnw.cmd   # Maven wrapper for Windows PowerShell
+│   ├── mvnw       # Maven wrapper for macOS / Linux
+│   └── src/
+│       ├── main/      # Spring Boot application and configuration
+│       └── test/      # API integration tests
+├── frontend/         # React / Vite application
+└── docs/             # Reports and screenshots
+```
+
 ### Prerequisites
 - Java JDK 17 or higher
-- Apache Maven 3.9+
+- Maven is provided by the backend wrapper (downloaded on first use; no global installation required)
 - Node.js 18+ and npm
 
 ### 1. Database Configuration
-The application is pre-configured to connect to Supabase PostgreSQL in `src/main/resources/application.yml`.
+The application is pre-configured to connect to Supabase PostgreSQL in `backend/src/main/resources/application.yml`.
 Ensure your database password is set in `application.yml` or passed via environment variable:
 ```powershell
 $env:SUPABASE_PASSWORD = "your_database_password"
 ```
 
 ### 2. Running the Spring Boot Backend
-Open a terminal and run:
+Open a terminal at the repository root and run:
 ```powershell
-# If using the included portable Maven:
-$env:Path = "C:\Users\L23Y19W38\tools\apache-maven-3.9.9\bin;" + $env:Path
-
-cd C:\Users\L23Y19W38\Downloads\silingan
-mvn spring-boot:run
+cd backend
+.\mvnw.cmd spring-boot:run
 ```
 The backend REST API starts on `http://localhost:8080`.
 
+On macOS / Linux, use `./mvnw` instead of `.\mvnw.cmd` from `backend/`.
+You can also run Maven from the repository root with `.\backend\mvnw.cmd -f backend/pom.xml test`
+or `.\backend\mvnw.cmd -f backend/pom.xml spring-boot:run`.
+
 ### 3. Running the React Frontend
-Open a second terminal and run:
+Open a second terminal at the repository root and run:
 ```powershell
-cd C:\Users\L23Y19W38\Downloads\silingan\frontend
+cd frontend
+npm install
 npm run dev
 ```
 Open your browser at `http://localhost:5173`.
