@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { Pencil, MapPin } from 'lucide-react';
 import { apiFetch } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert, Avatar, ROLE_LABEL, ROLE_BADGE } from '../ui.jsx';
 import Field from './Field.jsx';
 
-const ROLE_LABEL = { RESIDENT: 'Resident', OFFICIAL: 'Barangay Official', ADMIN: 'System Administrator' };
 const EMPTY = { name: '', contactNumber: '', address: '', bio: '' };
 
 function validate(form) {
@@ -67,7 +67,7 @@ export default function ProfilePage({ token, onProfileUpdated, onUnauthorized })
       const updated = await apiFetch('/api/users/me', { method: 'PUT', token, body: form });
       setProfile(updated);
       setEditing(false);
-      setMessage('Profile updated successfully.');
+      setMessage('Profile updated.');
       onProfileUpdated(updated);
     } catch (err) {
       handleError(err);
@@ -78,63 +78,70 @@ export default function ProfilePage({ token, onProfileUpdated, onUnauthorized })
 
   if (!profile) {
     return (
-      <div style={styles.roleDetailBox}>
-        {error ? <div style={styles.errorBox}>{error}</div> : <p style={styles.hint}>Loading profile...</p>}
-      </div>
+      <section className="panel">
+        {error ? <Alert kind="error">{error}</Alert> : <p className="hint">Loading profile…</p>}
+      </section>
     );
   }
 
   return (
-    <div style={styles.roleDetailBox}>
-      <div style={styles.sectionHeader}>
-        <div>
-          <h3 style={{ fontSize: '18px', fontWeight: 'bold' }}>My Profile</h3>
-          <p style={styles.hint}>Only you can view and edit this information.</p>
+    <section className="panel profile-card">
+      <div className="profile-cover" />
+      <div className="profile-id">
+        <Avatar name={profile.name} size="lg" />
+        <div className="names">
+          <h2>{profile.name}</h2>
+          <p>
+            <span className={`badge ${ROLE_BADGE[profile.role] || ''}`} style={{ marginRight: 8 }}>{ROLE_LABEL[profile.role] || profile.role}</span>
+            {profile.barangayName && <><MapPin size={13} style={{ verticalAlign: '-2px' }} /> {profile.barangayName}</>}
+          </p>
         </div>
         {!editing && (
-          <button style={{ ...styles.submitBtn, marginTop: 0, padding: '8px 16px' }} onClick={startEdit}>
-            Edit Profile
+          <button className="btn btn-ghost btn-sm" onClick={startEdit} style={{ marginBottom: 4 }}>
+            <Pencil size={14} /> Edit profile
           </button>
         )}
       </div>
 
-      {message && <div style={styles.successBox}>{message}</div>}
-      {error && <div style={styles.errorBox}>{error}</div>}
+      <div className="profile-body">
+        <Alert kind="success">{message}</Alert>
+        <Alert kind="error">{error}</Alert>
 
-      {!editing ? (
-        <div style={styles.profileGrid}>
-          <span style={styles.profileKey}>Full Name</span><span>{profile.name}</span>
-          <span style={styles.profileKey}>Email</span><span>{profile.email}</span>
-          <span style={styles.profileKey}>Role</span><span>{ROLE_LABEL[profile.role] || profile.role}</span>
-          <span style={styles.profileKey}>Contact Number</span><span>{profile.contactNumber || '—'}</span>
-          <span style={styles.profileKey}>Address</span><span>{profile.address || '—'}</span>
-          <span style={styles.profileKey}>Bio</span><span style={{ whiteSpace: 'pre-wrap' }}>{profile.bio || '—'}</span>
-          <span style={styles.profileKey}>Barangay</span><span>{profile.barangayName || 'Not yet verified'}</span>
-          <span style={styles.profileKey}>Last Updated</span>
-          <span>{profile.updatedAt ? new Date(profile.updatedAt).toLocaleString() : '—'}</span>
-        </div>
-      ) : (
-        <form onSubmit={save} style={{ ...styles.form, maxWidth: '520px' }} noValidate>
-          <Field label="Full Name" name="profile-name" value={form.name} error={errors.name}
-                 onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <Field label="Email" name="profile-email" value={profile.email} disabled
-                 hint="Email is your login identity and cannot be changed here." />
-          <Field label="Contact Number" name="profile-contact" placeholder="09XXXXXXXXX" value={form.contactNumber}
-                 error={errors.contactNumber} onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} />
-          <Field label="Address" name="profile-address" placeholder="Purok / Street, Barangay" value={form.address}
-                 error={errors.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          <Field label={`Bio (${form.bio.length}/500)`} name="profile-bio" as="textarea" value={form.bio}
-                 error={errors.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button style={{ ...styles.submitBtn, marginTop: 0, padding: '10px 18px' }} type="submit" disabled={saving}>
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-            <button style={styles.secondaryBtn} type="button" onClick={() => { setEditing(false); setError(''); }}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-    </div>
+        {!editing ? (
+          <>
+            <p className="profile-bio">{profile.bio || <span className="hint">No bio yet. Tell your neighbors a little about yourself.</span>}</p>
+            <dl className="facts">
+              <dt>Email</dt><dd>{profile.email}</dd>
+              <dt>Contact number</dt><dd>{profile.contactNumber || '—'}</dd>
+              <dt>Address</dt><dd>{profile.address || '—'}</dd>
+              <dt>Barangay</dt><dd>{profile.barangayName || 'Not yet verified'}</dd>
+              <dt>Last updated</dt><dd>{profile.updatedAt ? new Date(profile.updatedAt).toLocaleString() : '—'}</dd>
+            </dl>
+            <p className="hint" style={{ marginTop: 18 }}>Only you can see your email, contact number, and address.</p>
+          </>
+        ) : (
+          <form onSubmit={save} className="form" style={{ maxWidth: 520 }} noValidate>
+            <Field label="Full name" name="profile-name" value={form.name} error={errors.name}
+                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Field label="Email" name="profile-email" value={profile.email} disabled
+                   hint="Email is your login and can't be changed here." />
+            <Field label="Contact number" name="profile-contact" placeholder="09XXXXXXXXX" value={form.contactNumber}
+                   error={errors.contactNumber} onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} />
+            <Field label="Address" name="profile-address" placeholder="Purok / Street, Barangay" value={form.address}
+                   error={errors.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            <Field label={`Bio (${form.bio.length}/500)`} name="profile-bio" as="textarea" value={form.bio}
+                   error={errors.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+            <div className="btn-row">
+              <button className="btn btn-primary" type="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+              <button className="btn btn-ghost" type="button" onClick={() => { setEditing(false); setError(''); }}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
   );
 }

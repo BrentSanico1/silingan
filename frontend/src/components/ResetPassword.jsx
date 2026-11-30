@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, checkPassword, PASSWORD_RULES } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert } from '../ui.jsx';
 import Field from './Field.jsx';
 
 // Step 2 of password recovery: opened from the emailed link /reset-password?token=...
@@ -52,14 +52,15 @@ export default function ResetPassword({ token, onDone }) {
 
   return (
     <>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '6px' }}>Set a new password</h2>
-      {status === 'checking' && <div style={styles.infoBox}>Checking your reset link...</div>}
-      {error && <div style={styles.errorBox}>{error}</div>}
+      <h1 style={{ fontSize: 28, marginBottom: 6 }}>Set a new password</h1>
+      <p style={{ color: 'var(--ink-2)', marginBottom: 24 }}>Choose something you haven't used here before.</p>
+      {status === 'checking' && <Alert kind="info">Checking your reset link…</Alert>}
+      <Alert kind="error">{error}</Alert>
 
       {status === 'valid' && (
-        <form onSubmit={submit} style={styles.form} noValidate>
+        <form onSubmit={submit} className="form" noValidate>
           <Field
-            label="New Password"
+            label="New password"
             name="reset-new"
             type="password"
             value={form.newPassword}
@@ -69,7 +70,7 @@ export default function ResetPassword({ token, onDone }) {
             hint={PASSWORD_RULES}
           />
           <Field
-            label="Confirm New Password"
+            label="Confirm new password"
             name="reset-confirm"
             type="password"
             value={form.confirmPassword}
@@ -77,14 +78,14 @@ export default function ResetPassword({ token, onDone }) {
             autoComplete="new-password"
             error={errors.confirmPassword}
           />
-          <button style={styles.submitBtn} type="submit" disabled={loading}>
-            {loading ? 'Saving...' : 'Reset Password'}
+          <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
+            {loading ? 'Saving…' : 'Reset password'}
           </button>
         </form>
       )}
 
-      <button type="button" style={{ ...styles.linkBtn, textAlign: 'center', width: '100%', marginTop: '14px' }} onClick={() => onDone('')}>
-        Back to Sign In
+      <button type="button" className="link-btn" style={{ marginTop: 16 }} onClick={() => onDone('')}>
+        ← Back to sign in
       </button>
     </>
   );

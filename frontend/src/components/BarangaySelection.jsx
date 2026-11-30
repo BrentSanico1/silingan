@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert, AuthShell } from '../ui.jsx';
 
 /** First-login onboarding for FR-002. Location verification is intentionally a later step. */
 export default function BarangaySelection({ token, onSelected, onUnauthorized, onLogout }) {
@@ -51,42 +51,32 @@ export default function BarangaySelection({ token, onSelected, onUnauthorized, o
   };
 
   return (
-    <div style={styles.authContainer}>
-      <div style={styles.authCard}>
-        <div style={styles.headerArea}>
-          <h1 style={styles.logoTitle}>Choose your barangay</h1>
-          <p style={styles.subTitle}>Select the community you want to join.</p>
-        </div>
-        {error && <div style={styles.errorBox}>{error}</div>}
-        {barangays === null ? <p style={styles.hint}>Loading registered barangays...</p> : barangays.length === 0 ? (
-          <div style={styles.infoBox}>No barangays are registered yet. Please contact a system administrator.</div>
-        ) : (
-          <form onSubmit={submit} style={styles.form}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label} htmlFor="barangay">Registered barangay</label>
-              <select id="barangay" style={styles.input} value={barangayId} onChange={(e) => setBarangayId(e.target.value)}>
-                <option value="">Select a barangay</option>
-                {barangays.map((barangay) => (
-                  <option key={barangay.id} value={barangay.id}>
-                    {barangay.name}{barangay.description ? ` — ${barangay.description}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={styles.infoBox}>Your location will be verified in the next step before you can access community content.</div>
-            <button style={styles.submitBtn} type="submit" disabled={saving}>
-              {saving ? 'Saving...' : 'Continue'}
-            </button>
-          </form>
-        )}
-        <button
-          type="button"
-          style={{ ...styles.logoutBtn, width: '100%', marginTop: '20px' }}
-          onClick={onLogout}
-        >
-          Log Out
-        </button>
-      </div>
-    </div>
+    <AuthShell title="Choose your barangay" lede="Step 1 of 2 — pick the community you live in.">
+      <Alert kind="error">{error}</Alert>
+      {barangays === null ? <p className="hint">Loading registered barangays…</p> : barangays.length === 0 ? (
+        <Alert kind="info">No barangays are registered yet. Please contact a system administrator.</Alert>
+      ) : (
+        <form onSubmit={submit} className="form">
+          <div className="field">
+            <label className="field-label" htmlFor="barangay">Registered barangay</label>
+            <select id="barangay" className="input" value={barangayId} onChange={(e) => setBarangayId(e.target.value)}>
+              <option value="">Select a barangay</option>
+              {barangays.map((barangay) => (
+                <option key={barangay.id} value={barangay.id}>
+                  {barangay.name}{barangay.description ? ` — ${barangay.description}` : ''}
+                </option>
+              ))}
+            </select>
+            <span className="hint">Next, we'll check your location before you can see the feed.</span>
+          </div>
+          <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Continue'}
+          </button>
+        </form>
+      )}
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={onLogout}>
+        Log out
+      </button>
+    </AuthShell>
   );
 }

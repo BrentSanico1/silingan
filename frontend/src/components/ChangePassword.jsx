@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { apiFetch, checkPassword, PASSWORD_RULES } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert } from '../ui.jsx';
 import Field from './Field.jsx';
 
 const EMPTY = { currentPassword: '', newPassword: '', confirmPassword: '' };
@@ -42,29 +42,33 @@ export default function ChangePassword({ token, onPasswordChanged, onUnauthorize
   };
 
   return (
-    <div style={styles.roleDetailBox}>
-      <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '4px' }}>Change Password</h3>
-      <p style={{ ...styles.hint, marginBottom: '16px' }}>
-        After changing your password, your old password stops working and other signed-in sessions are logged out.
-      </p>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Change password</h2>
+          <p className="hint">Your old password stops working right away, and other devices will be signed out.</p>
+        </div>
+      </div>
 
-      {message && <div style={styles.successBox}>{message}</div>}
-      {error && <div style={styles.errorBox}>{error}</div>}
+      <Alert kind="success">{message}</Alert>
+      <Alert kind="error">{error}</Alert>
 
-      <form onSubmit={submit} style={{ ...styles.form, maxWidth: '420px' }} noValidate autoComplete="off">
-        <Field label="Current Password" name="current-password" type="password" value={form.currentPassword}
+      <form onSubmit={submit} className="form" style={{ maxWidth: 420 }} noValidate autoComplete="off">
+        <Field label="Current password" name="current-password" type="password" value={form.currentPassword}
                error={errors.currentPassword} autoComplete="current-password"
                onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} />
-        <Field label="New Password" name="new-password" type="password" value={form.newPassword}
+        <Field label="New password" name="new-password" type="password" value={form.newPassword}
                error={errors.newPassword} hint={PASSWORD_RULES} autoComplete="new-password"
                onChange={(e) => setForm({ ...form, newPassword: e.target.value })} />
-        <Field label="Confirm New Password" name="confirm-password" type="password" value={form.confirmPassword}
+        <Field label="Confirm new password" name="confirm-password" type="password" value={form.confirmPassword}
                error={errors.confirmPassword} autoComplete="new-password"
                onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
-        <button style={{ ...styles.submitBtn, alignSelf: 'flex-start', padding: '10px 18px' }} type="submit" disabled={saving}>
-          {saving ? 'Updating...' : 'Update Password'}
-        </button>
+        <div className="btn-row">
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Updating…' : 'Update password'}
+          </button>
+        </div>
       </form>
-    </div>
+    </section>
   );
 }

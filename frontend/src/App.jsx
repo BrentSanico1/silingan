@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { styles } from './styles.js';
-import { PASSWORD_RULES } from './api.js';
+import {
+  Home, AlertTriangle, Megaphone, ShieldCheck, UserRound, KeyRound, LogOut,
+  PanelLeftClose, PanelLeftOpen, MapPin
+} from 'lucide-react';
+import { PASSWORD_RULES, apiFetch } from './api.js';
 import ForgotPassword from './components/ForgotPassword.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import ProfilePage from './components/ProfilePage.jsx';
@@ -8,7 +11,8 @@ import ChangePassword from './components/ChangePassword.jsx';
 import BarangaySelection from './components/BarangaySelection.jsx';
 import BarangayAdministration from './components/BarangayAdministration.jsx';
 import LocationVerification from './components/LocationVerification.jsx';
-import { apiFetch } from './api.js';
+import Feed from './components/Feed.jsx';
+import { AuthShell, Alert, Avatar, Logo, ROLE_LABEL } from './ui.jsx';
 
 const isResetPath = () => window.location.pathname.replace(/\/+$/, '') === '/reset-password';
 
@@ -25,6 +29,19 @@ function readGoogleLoginResult() {
     }
   };
 }
+
+function readCollapsed() {
+  try { return localStorage.getItem('silingan_nav_collapsed') === '1'; } catch { return false; }
+}
+
+const PAGE_TITLES = {
+  home: 'Home',
+  concerns: 'Concerns',
+  official: 'Official notices',
+  admin: 'Barangays',
+  profile: 'Profile',
+  security: 'Password & security'
+};
 
 export default function App() {
   const [googleLogin] = useState(readGoogleLoginResult);
@@ -46,6 +63,8 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState('');
   const [profileReload, setProfileReload] = useState(0);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [posts, setPosts] = useState([]);
 
   useEffect(() => {
     if (googleLogin || window.location.hash.startsWith('#oauth_error=')) {
@@ -70,6 +89,10 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    try { localStorage.setItem('silingan_nav_collapsed', collapsed ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [collapsed]);
+
+  useEffect(() => {
     if (!user || !token) {
       setProfile(null);
       setProfileError('');
@@ -90,6 +113,23 @@ export default function App() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.email, profileReload]);
+
+  useEffect(() => {
+    const isVerified = profile?.locationVerified || profile?.locationConfirmedByUser;
+    if (!user || !token || !profile?.barangayId || !isVerified) {
+      setPosts([]);
+      return;
+    }
+    let active = true;
+    apiFetch('/api/posts', { token })
+      .then((loadedPosts) => { if (active) setPosts(loadedPosts); })
+      .catch((err) => {
+        if (!active) return;
+        if (err.status === 401) handleUnauthorized(err.message);
+      });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.email, profile?.barangayId, profile?.locationVerified, profile?.locationConfirmedByUser]);
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -125,7 +165,8 @@ export default function App() {
     setUser(null);
     setToken('');
     setActiveTab('home');
-    localStorage.clear();
+    localStorage.removeItem('silingan_user');
+    localStorage.removeItem('silingan_token');
   };
 
   // Called when the backend answers 401 (expired token, or password changed elsewhere).
@@ -142,186 +183,170 @@ export default function App() {
     setNotice(message);
   };
 
+  const switchMode = (registering) => {
+    setIsRegistering(registering);
+    setError('');
+    setNotice('');
+  };
+
   // A reset link always shows the reset screen, even if someone is signed in on this browser.
   if (authView === 'reset') {
     return (
-      <div style={styles.authContainer}>
-        <div style={styles.authCard}>
-          <div style={styles.headerArea}>
-            <h1 style={styles.logoTitle}>Silingan</h1>
-            <p style={styles.subTitle}>Barangay Community & Engagement Platform</p>
-          </div>
-          <ResetPassword token={resetToken} onDone={(msg) => {
-            // A successful reset revokes every session, so clear any stale local login.
-            if (msg) { handleLogout(); }
-            finishReset(msg);
-          }} />
-        </div>
-      </div>
+      <AuthShell>
+        <ResetPassword token={resetToken} onDone={(msg) => {
+          // A successful reset revokes every session, so clear any stale local login.
+          if (msg) { handleLogout(); }
+          finishReset(msg);
+        }} />
+      </AuthShell>
     );
   }
 
   if (!user && authView === 'forgot') {
     return (
-      <div style={styles.authContainer}>
-        <div style={styles.authCard}>
-          <div style={styles.headerArea}>
-            <h1 style={styles.logoTitle}>Silingan</h1>
-            <p style={styles.subTitle}>Barangay Community & Engagement Platform</p>
-          </div>
-          <ForgotPassword onBack={() => { setAuthView('auth'); setNotice(''); }} />
-        </div>
-      </div>
+      <AuthShell>
+        <ForgotPassword onBack={() => { setAuthView('auth'); setNotice(''); }} />
+      </AuthShell>
     );
   }
 
   if (!user) {
     return (
-      <div style={styles.authContainer}>
-        <div style={styles.authCard}>
-          <div style={styles.headerArea}>
-            <h1 style={styles.logoTitle}>Silingan</h1>
-            <p style={styles.subTitle}>Barangay Community & Engagement Platform</p>
-          </div>
+      <AuthShell
+        title={isRegistering ? 'Join your barangay' : 'Welcome back'}
+        lede={isRegistering ? 'Create an account to see what your neighbors are talking about.' : 'Sign in to catch up with your barangay.'}
+      >
+        <div className="segmented" role="tablist">
+          <button role="tab" aria-selected={!isRegistering} className={isRegistering ? '' : 'active'} onClick={() => switchMode(false)}>
+            Sign in
+          </button>
+          <button role="tab" aria-selected={isRegistering} className={isRegistering ? 'active' : ''} onClick={() => switchMode(true)}>
+            Create account
+          </button>
+        </div>
 
-          <div style={styles.switchTabs}>
-            <button
-              style={{ ...styles.switchBtn, ...(isRegistering ? {} : styles.switchBtnActive) }}
-              onClick={() => { setIsRegistering(false); setError(''); setNotice(''); }}
-            >
-              Sign In
-            </button>
-            <button
-              style={{ ...styles.switchBtn, ...(isRegistering ? styles.switchBtnActive : {}) }}
-              onClick={() => { setIsRegistering(true); setError(''); setNotice(''); }}
-            >
-              Create Account
-            </button>
-          </div>
+        {!error && <Alert kind="success">{notice}</Alert>}
+        <Alert kind="error">{error}</Alert>
 
-          {notice && !error && <div style={styles.successBox}>{notice}</div>}
-          {error && <div style={styles.errorBox}>{error}</div>}
-
-          <form onSubmit={handleAuth} style={styles.form} autoComplete="off">
-            {isRegistering && (
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Full Name</label>
-                <input
-                  style={styles.input}
-                  type="text"
-                  placeholder="e.g. Juan dela Cruz"
-                  value={form.name}
-                  autoComplete="off"
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  required
-                />
-              </div>
-            )}
-
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Email Address</label>
+        <form onSubmit={handleAuth} className="form" autoComplete="off">
+          {isRegistering && (
+            <div className="field">
+              <label className="field-label" htmlFor="auth-name">Full name</label>
               <input
-                style={styles.input}
-                type="email"
-                placeholder="juan@example.com"
-                value={form.email}
-                autoComplete="new-password"
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                id="auth-name"
+                className="input"
+                type="text"
+                placeholder="Juan dela Cruz"
+                value={form.name}
+                autoComplete="off"
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
               />
             </div>
+          )}
 
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Password</label>
-              <input
-                style={styles.input}
-                type="password"
-                placeholder="Enter password"
-                value={form.password}
-                autoComplete="new-password"
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                required
-              />
-              {isRegistering ? (
-                <span style={styles.hint}>{PASSWORD_RULES}</span>
-              ) : (
+          <div className="field">
+            <label className="field-label" htmlFor="auth-email">Email</label>
+            <input
+              id="auth-email"
+              className="input"
+              type="email"
+              placeholder="juan@example.com"
+              value={form.email}
+              autoComplete="new-password"
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="field">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label className="field-label" htmlFor="auth-password">Password</label>
+              {!isRegistering && (
                 <button
                   type="button"
-                  style={styles.linkBtn}
+                  className="link-btn"
                   onClick={() => { setAuthView('forgot'); setError(''); setNotice(''); }}
                 >
                   Forgot password?
                 </button>
               )}
             </div>
-
-            {isRegistering && (
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Role (SRS Matrix)</label>
-                <select
-                  style={styles.input}
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                >
-                  <option value="RESIDENT">Resident</option>
-                  <option value="OFFICIAL">Barangay Official</option>
-                  <option value="ADMIN">System Administrator</option>
-                </select>
-              </div>
-            )}
-
-            <button style={styles.submitBtn} type="submit" disabled={loading}>
-              {loading ? 'Processing...' : (isRegistering ? 'Register Account' : 'Sign In')}
-            </button>
-          </form>
-
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '18px 0', color: '#94a3b8', fontSize: '13px' }}>
-              <span style={{ height: '1px', background: '#e2e8f0', flex: 1 }} />
-              or
-              <span style={{ height: '1px', background: '#e2e8f0', flex: 1 }} />
-            </div>
-            <a
-              href="http://localhost:8080/oauth2/authorization/google"
-              style={{ display: 'block', boxSizing: 'border-box', width: '100%', padding: '11px 16px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1e293b', background: '#fff', textAlign: 'center', textDecoration: 'none', fontWeight: 600 }}
-            >
-              {isRegistering ? 'Sign up with Google' : 'Sign in with Google'}
-            </a>
-            {isRegistering && (
-              <p style={{ ...styles.hint, textAlign: 'center', marginTop: '8px' }}>
-                New Google accounts are created as residents.
-              </p>
-            )}
-          </>
-
-          <div style={styles.mockHint}>
-            <strong>Default SRS Roles to test:</strong>
-            <p>• <b>Resident:</b> View feed, report concerns, comment</p>
-            <p>• <b>Official:</b> Official notices, resolve concerns</p>
-            <p>• <b>Admin:</b> Manage barangays, boundaries, users</p>
+            <input
+              id="auth-password"
+              className="input"
+              type="password"
+              placeholder="••••••••"
+              value={form.password}
+              autoComplete="new-password"
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              required
+            />
+            {isRegistering && <span className="hint">{PASSWORD_RULES}</span>}
           </div>
-        </div>
-      </div>
+
+          {isRegistering && (
+            <div className="field">
+              <label className="field-label" htmlFor="auth-role">I am a…</label>
+              <select
+                id="auth-role"
+                className="input"
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+              >
+                <option value="RESIDENT">Resident</option>
+                <option value="OFFICIAL">Barangay Official</option>
+                <option value="ADMIN">System Administrator</option>
+              </select>
+            </div>
+          )}
+
+          <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
+            {loading ? 'Please wait…' : (isRegistering ? 'Create account' : 'Sign in')}
+          </button>
+        </form>
+
+        <div className="divider">or</div>
+        <a href="http://localhost:8080/oauth2/authorization/google" className="btn btn-ghost btn-block">
+          <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+          </svg>
+          {isRegistering ? 'Sign up with Google' : 'Continue with Google'}
+        </a>
+        {isRegistering && (
+          <p className="hint" style={{ textAlign: 'center', marginTop: 8 }}>
+            New Google accounts are created as residents.
+          </p>
+        )}
+
+        <details className="role-note">
+          <summary>What can each role do?</summary>
+          <dl>
+            <dt>Resident</dt><dd>Read the feed, post, report concerns, comment</dd>
+            <dt>Official</dt><dd>Publish notices, update concern status</dd>
+            <dt>Admin</dt><dd>Register barangays and their boundaries</dd>
+          </dl>
+        </details>
+      </AuthShell>
     );
   }
 
   if (!profile) {
     if (profileError) {
       return (
-        <div style={styles.authContainer}>
-          <div style={styles.authCard}>
-            <div style={styles.headerArea}>
-              <h1 style={styles.logoTitle}>Unable to load your account</h1>
-              <p style={styles.subTitle}>The server could not retrieve your profile.</p>
-            </div>
-            <div style={styles.errorBox}>{profileError}</div>
-            <button style={styles.submitBtn} onClick={() => setProfileReload((count) => count + 1)}>Try Again</button>
-            <button style={{ ...styles.logoutBtn, width: '100%', marginTop: '14px' }} onClick={handleLogout}>Log Out</button>
+        <AuthShell title="We couldn't load your account" lede="The server didn't return your profile.">
+          <Alert kind="error">{profileError}</Alert>
+          <div className="form">
+            <button className="btn btn-primary btn-block" onClick={() => setProfileReload((count) => count + 1)}>Try again</button>
+            <button className="btn btn-ghost btn-block" onClick={handleLogout}>Log out</button>
           </div>
-        </div>
+        </AuthShell>
       );
     }
-    return <div style={styles.authContainer}><p style={styles.hint}>Loading your account...</p></div>;
+    return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}><p className="hint">Loading your account…</p></div>;
   }
 
   if (!profile.barangayId && user.role !== 'ADMIN') {
@@ -351,237 +376,145 @@ export default function App() {
     );
   }
 
+  const barangayName = profile.barangayName;
+
+  const mainNav = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'concerns', label: 'Concerns', icon: AlertTriangle },
+    { id: 'official', label: 'Official notices', icon: Megaphone },
+    ...(user.role === 'ADMIN' ? [{ id: 'admin', label: 'Barangays', icon: ShieldCheck }] : [])
+  ];
+  const accountNav = [
+    { id: 'profile', label: 'Profile', icon: UserRound },
+    { id: 'security', label: 'Password', icon: KeyRound }
+  ];
+
+  const navButton = (item) => {
+    const Icon = item.icon;
+    return (
+      <button
+        key={item.id}
+        className={`nav-item${activeTab === item.id ? ' active' : ''}`}
+        onClick={() => setActiveTab(item.id)}
+        data-label={item.label}
+        aria-label={collapsed ? item.label : undefined}
+        aria-current={activeTab === item.id ? 'page' : undefined}
+      >
+        <Icon size={20} strokeWidth={activeTab === item.id ? 2.25 : 1.75} />
+        <span className="nav-label">{item.label}</span>
+      </button>
+    );
+  };
+
+  const isFeedTab = ['home', 'concerns', 'official'].includes(activeTab);
+  const myConcerns = posts.filter((p) => p.category === 'Concern' && p.author.name === user.name);
+  const openConcerns = posts.filter((p) => p.category === 'Concern' && p.status !== 'RESOLVED');
+  const notices = posts.filter((p) => p.author.role === 'OFFICIAL' && p.category === 'Announcement').slice(0, 3);
+
   return (
-    <div style={styles.appLayout}>
-      <header style={styles.navbar}>
-        <div style={styles.navLeft}>
-          <span style={styles.brandBadge}>Silingan</span>
-          <span style={styles.brandTitle}>Barangay Platform</span>
-        </div>
-        <div style={styles.navRight}>
-          <div
-            style={{ ...styles.userProfilePill, cursor: 'pointer' }}
-            onClick={() => setActiveTab('profile')}
-            title="View my profile"
+    <div className="shell">
+      <aside className={`sidebar${collapsed ? ' collapsed' : ''}`}>
+        <div className="sidebar-top">
+          <Logo className="sidebar-logo" />
+          <button
+            className="collapse-btn"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand' : 'Collapse'}
           >
-            <span style={styles.userNameText}>{user.name}</span>
-            <span style={{
-              ...styles.roleTag,
-              backgroundColor: user.role === 'ADMIN' ? '#dc2626' : user.role === 'OFFICIAL' ? '#2563eb' : '#16a34a'
-            }}>
-              {user.role}
-            </span>
-          </div>
-          <button style={styles.logoutBtn} onClick={handleLogout}>Log Out</button>
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
         </div>
-      </header>
 
-      <div style={styles.mainWrapper}>
-        <aside style={styles.sidebar}>
-          <div style={styles.sidebarHeader}>Navigation</div>
-          <nav style={styles.sideNav}>
-            <button
-              style={{ ...styles.navItem, ...(activeTab === 'home' ? styles.navItemActive : {}) }}
-              onClick={() => setActiveTab('home')}
-            >
-              Dashboard Overview
-            </button>
-            <button
-              style={{ ...styles.navItem, ...(activeTab === 'feed' ? styles.navItemActive : {}) }}
-              onClick={() => setActiveTab('feed')}
-            >
-              Community Feed
-            </button>
-            <button
-              style={{ ...styles.navItem, ...(activeTab === 'concerns' ? styles.navItemActive : {}) }}
-              onClick={() => setActiveTab('concerns')}
-            >
-              Concerns & Reports
-            </button>
-            {user.role === 'OFFICIAL' && (
-              <button
-                style={{ ...styles.navItem, ...(activeTab === 'official' ? styles.navItemActive : {}) }}
-                onClick={() => setActiveTab('official')}
-              >
-                Official Notices
-              </button>
+        <nav className="nav" aria-label="Main">
+          {mainNav.map(navButton)}
+        </nav>
+        <div className="nav-section">Account</div>
+        <nav className="nav" aria-label="Account">
+          {accountNav.map(navButton)}
+        </nav>
+
+        <div className="sidebar-user">
+          <button onClick={() => setActiveTab('profile')} aria-label="Open profile" title={user.name} style={{ display: 'flex' }}>
+            <Avatar name={user.name} size="sm" />
+          </button>
+          <div className="who">
+            <b>{user.name}</b>
+            <small>{ROLE_LABEL[user.role] || user.role}</small>
+          </div>
+          <button className="icon-btn" onClick={handleLogout} aria-label="Log out" title="Log out">
+            <LogOut size={18} />
+          </button>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <h1>{PAGE_TITLES[activeTab]}</h1>
+          {barangayName && <span className="place"><MapPin size={14} /> {barangayName}</span>}
+        </header>
+
+        <div className={`page${isFeedTab ? '' : ' single'}`}>
+          <div>
+            {activeTab === 'home' && (
+              <Feed mode="all" user={user} token={token} onUnauthorized={handleUnauthorized} barangayName={barangayName} posts={posts} setPosts={setPosts} />
             )}
-            {user.role === 'ADMIN' && (
-              <button
-                style={{ ...styles.navItem, ...(activeTab === 'admin' ? styles.navItemActive : {}) }}
-                onClick={() => setActiveTab('admin')}
-              >
-                System Administration
-              </button>
+            {activeTab === 'concerns' && (
+              <Feed mode="concerns" user={user} token={token} onUnauthorized={handleUnauthorized} barangayName={barangayName} posts={posts} setPosts={setPosts} />
             )}
-          </nav>
-          <div style={{ ...styles.sidebarHeader, marginTop: '24px' }}>Account</div>
-          <nav style={styles.sideNav}>
-            <button
-              style={{ ...styles.navItem, ...(activeTab === 'profile' ? styles.navItemActive : {}) }}
-              onClick={() => setActiveTab('profile')}
-            >
-              My Profile
-            </button>
-            <button
-              style={{ ...styles.navItem, ...(activeTab === 'security' ? styles.navItemActive : {}) }}
-              onClick={() => setActiveTab('security')}
-            >
-              Change Password
-            </button>
-          </nav>
-        </aside>
+            {activeTab === 'official' && (
+              <Feed mode="notices" user={user} token={token} onUnauthorized={handleUnauthorized} barangayName={barangayName} posts={posts} setPosts={setPosts} />
+            )}
+            {activeTab === 'admin' && user.role === 'ADMIN' && (
+              <BarangayAdministration token={token} onUnauthorized={handleUnauthorized} />
+            )}
+            {activeTab === 'profile' && (
+              <ProfilePage
+                token={token}
+                onUnauthorized={handleUnauthorized}
+                onProfileUpdated={(p) => setUser({ ...user, name: p.name })}
+              />
+            )}
+            {activeTab === 'security' && (
+              <ChangePassword
+                token={token}
+                onUnauthorized={handleUnauthorized}
+                onPasswordChanged={(newToken) => setToken(newToken)}
+              />
+            )}
+          </div>
 
-        <main style={styles.content}>
-          {activeTab === 'home' && (
-            <div>
-              <div style={styles.welcomeBanner}>
-                <h2 style={{ fontSize: '24px', fontWeight: 'bold' }}>Welcome back, {user.name}!</h2>
-                <p style={{ color: '#4b5563', marginTop: '4px' }}>
-                  Logged in as <b>{user.role}</b> ({user.email}). Here is your role-specific dashboard based on the approved SRS.
-                </p>
-              </div>
-
-              <div style={styles.statsGrid}>
-                {user.role === 'RESIDENT' && (
-                  <>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Barangay Membership</div>
-                      <div style={styles.statVal}>Verified Resident</div>
-                      <span style={styles.verifiedBadge}>✓ Location Verified</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>My Submitted Concerns</div>
-                      <div style={styles.statVal}>2 Active</div>
-                      <span style={{ fontSize: '13px', color: '#f59e0b' }}>1 In Progress</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Barangay Announcements</div>
-                      <div style={styles.statVal}>3 New</div>
-                      <span style={{ fontSize: '13px', color: '#2563eb' }}>Updated today</span>
-                    </div>
-                  </>
-                )}
-
-                {user.role === 'OFFICIAL' && (
-                  <>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Active Concerns</div>
-                      <div style={styles.statVal}>8 Pending</div>
-                      <span style={{ fontSize: '13px', color: '#ef4444' }}>Requires review</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Official Announcements</div>
-                      <div style={styles.statVal}>12 Published</div>
-                      <span style={{ fontSize: '13px', color: '#16a34a' }}>Reaching all residents</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Moderation Queue</div>
-                      <div style={styles.statVal}>1 Flagged Post</div>
-                      <span style={{ fontSize: '13px', color: '#d97706' }}>Needs resolution</span>
-                    </div>
-                  </>
-                )}
-
-                {user.role === 'ADMIN' && (
-                  <>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Registered Barangays</div>
-                      <div style={styles.statVal}>6 Active</div>
-                      <span style={{ fontSize: '13px', color: '#16a34a' }}>All boundaries defined</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>Total Platform Users</div>
-                      <div style={styles.statVal}>1,248</div>
-                      <span style={{ fontSize: '13px', color: '#2563eb' }}>Across registered barangays</span>
-                    </div>
-                    <div style={styles.statCard}>
-                      <div style={styles.statLabel}>System Health</div>
-                      <div style={styles.statVal}>Optimal</div>
-                      <span style={{ fontSize: '13px', color: '#16a34a' }}>PostgreSQL & OAuth OK</span>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div style={styles.roleDetailBox}>
-                <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '8px' }}>
-                  {user.role === 'ADMIN' && 'System Administrator Privileges'}
-                  {user.role === 'OFFICIAL' && 'Barangay Official Capabilities'}
-                  {user.role === 'RESIDENT' && 'Resident Access & Feed'}
-                </h3>
-                <p style={{ color: '#4b5563', lineHeight: '1.6' }}>
-                  {user.role === 'ADMIN' && 'You have platform-wide access to manage barangay polygons, verify official accounts, review flagged content across all jurisdictions, and monitor system metrics.'}
-                  {user.role === 'OFFICIAL' && 'You have authority to publish verified official announcements, manage resident concern tickets, assign status updates (Acknowledged, In Progress, Resolved), and moderate content.'}
-                  {user.role === 'RESIDENT' && 'You can access the hyper-local community feed, create posts in categories (Announcements, Recommendations, Concerns, General), pin issues with photos on the barangay map, and comment/react.'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'feed' && (
-            <div style={styles.roleDetailBox}>
-              <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '12px' }}>Community Feed (Chronological)</h3>
-              <p style={{ color: '#6b7280', marginBottom: '16px' }}>Posts visible only to verified members of your registered barangay.</p>
-              <div style={styles.samplePost}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <b>Barangay Health Center</b>
-                  <span style={styles.officialPill}>Official</span>
+          {isFeedTab && (
+            <aside className="rail">
+              <section className="panel">
+                <h3>{barangayName || 'Your barangay'}</h3>
+                <div className="stat-list">
+                  <div className="stat-row"><span>Open concerns</span><b>{openConcerns.length}</b></div>
+                  {user.role === 'RESIDENT' && (
+                    <div className="stat-row"><span>Reported by you</span><b>{myConcerns.length}</b></div>
+                  )}
+                  <div className="stat-row"><span>Recent posts</span><b>{posts.length}</b></div>
+                  <div className="stat-row">
+                    <span>Your status</span>
+                    <span className="badge badge-resident">{profile.locationVerified ? 'Verified' : user.role === 'ADMIN' ? 'Admin' : 'Self-confirmed'}</span>
+                  </div>
                 </div>
-                <p>Free Rabies Vaccination drive scheduled this Saturday 8:00 AM at the Barangay Covered Court. Bring your pets!</p>
-              </div>
-              <div style={styles.samplePost}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <b>Maria Santos</b>
-                  <span style={styles.residentPill}>Resident</span>
-                </div>
-                <p>Recommendation: Does anyone know a reliable electrician nearby? Streetlight on 3rd corner flickers frequently.</p>
-              </div>
-            </div>
+              </section>
+              {activeTab !== 'official' && notices.length > 0 && (
+                <section className="panel">
+                  <h3>From the barangay hall</h3>
+                  {notices.map((n) => (
+                    <div className="rail-notice" key={n.id}>
+                      {n.title || n.body.slice(0, 60)}
+                      <small>{n.noticeType} · {n.author.name}</small>
+                    </div>
+                  ))}
+                  <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setActiveTab('official')}>See all notices</button>
+                </section>
+              )}
+            </aside>
           )}
-
-          {activeTab === 'concerns' && (
-            <div style={styles.roleDetailBox}>
-              <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '12px' }}>Concern Reporting & Tracking</h3>
-              <p style={{ color: '#6b7280', marginBottom: '16px' }}>Track the lifecycle: <b>SUBMITTED → ACKNOWLEDGED → IN_PROGRESS → RESOLVED</b></p>
-              <div style={styles.samplePost}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                  <b>Pothole along Acacia Street</b>
-                  <span style={{ fontSize: '12px', padding: '2px 8px', background: '#fef3c7', color: '#b45309', borderRadius: '12px', fontWeight: 'bold' }}>IN_PROGRESS</span>
-                </div>
-                <p style={{ fontSize: '14px', color: '#4b5563' }}>Reported with map pin & photo. Official remark: "Assigned to road maintenance crew."</p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'official' && user.role === 'OFFICIAL' && (
-            <div style={styles.roleDetailBox}>
-              <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '12px' }}>Official Announcement Board</h3>
-              <p style={{ color: '#6b7280', marginBottom: '16px' }}>Create official notices: Meeting, Relief Distribution, Health Campaign, or Emergency Alert.</p>
-              <button style={{ ...styles.submitBtn, width: 'auto', padding: '8px 16px' }}>+ Publish New Official Announcement</button>
-            </div>
-          )}
-
-          {activeTab === 'admin' && user.role === 'ADMIN' && (
-            <BarangayAdministration token={token} onUnauthorized={handleUnauthorized} />
-          )}
-
-          {activeTab === 'profile' && (
-            <ProfilePage
-              token={token}
-              onUnauthorized={handleUnauthorized}
-              onProfileUpdated={(p) => setUser({ ...user, name: p.name })}
-            />
-          )}
-
-          {activeTab === 'security' && (
-            <ChangePassword
-              token={token}
-              onUnauthorized={handleUnauthorized}
-              onPasswordChanged={(newToken) => setToken(newToken)}
-            />
-          )}
-        </main>
+        </div>
       </div>
     </div>
   );

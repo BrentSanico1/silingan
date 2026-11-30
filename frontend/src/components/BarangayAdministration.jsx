@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { apiFetch } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert } from '../ui.jsx';
 import Field from './Field.jsx';
 
 const SAMPLE_BOUNDARY = '{\n  "type": "Polygon",\n  "coordinates": [\n    [[123.9000, 10.3200], [123.9100, 10.3200], [123.9100, 10.3300], [123.9000, 10.3200]]\n  ]\n}';
@@ -38,12 +38,16 @@ export default function BarangayAdministration({ token, onUnauthorized }) {
   };
 
   return (
-    <div style={styles.roleDetailBox}>
-      <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '6px' }}>Register a barangay</h3>
-      <p style={{ ...styles.hint, marginBottom: '18px' }}>Add a barangay and its GeoJSON Polygon boundary for location verification.</p>
-      {message && <div style={styles.successBox}>{message}</div>}
-      {error && <div style={styles.errorBox}>{error}</div>}
-      <form onSubmit={save} style={{ ...styles.form, maxWidth: '680px' }} noValidate>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Register a barangay</h2>
+          <p className="hint">Add a barangay and its GeoJSON Polygon boundary for location verification.</p>
+        </div>
+      </div>
+      <Alert kind="success">{message}</Alert>
+      <Alert kind="error">{error}</Alert>
+      <form onSubmit={save} className="form" noValidate>
         <Field label="Barangay name" name="barangay-name" placeholder="e.g. Barangay Lahug" value={form.name}
                error={fieldErrors.name} onChange={(event) => update('name', event.target.value)} />
         <Field label="Description (optional)" name="barangay-description" placeholder="e.g. Cebu City"
@@ -51,12 +55,15 @@ export default function BarangayAdministration({ token, onUnauthorized }) {
                onChange={(event) => update('description', event.target.value)} />
         <Field label="GeoJSON Polygon boundary" name="barangay-boundary" as="textarea" value={form.boundaryGeoJson}
                placeholder={SAMPLE_BOUNDARY} error={fieldErrors.boundaryGeoJson}
+               style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 13, minHeight: 160 }}
                hint="Coordinates use [longitude, latitude]. The first and last coordinate must match."
                onChange={(event) => update('boundaryGeoJson', event.target.value)} />
-        <button style={{ ...styles.submitBtn, width: 'fit-content', padding: '10px 18px' }} type="submit" disabled={saving}>
-          {saving ? 'Registering...' : 'Register Barangay'}
-        </button>
+        <div className="btn-row">
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Registering…' : 'Register barangay'}
+          </button>
+        </div>
       </form>
-    </div>
+    </section>
   );
 }

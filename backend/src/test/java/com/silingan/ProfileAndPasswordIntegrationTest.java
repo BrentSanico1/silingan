@@ -238,6 +238,78 @@ class ProfileAndPasswordIntegrationTest {
                 .andExpect(jsonPath("$.locationConfirmedByUser").value(true));
     }
 
+    @Test
+    void unverifiedUsersCannotCallCommunityFeatureEndpoints() throws Exception {
+        String token = register(uniqueEmail(), "RESIDENT");
+
+        mvc.perform(get("/api/feed").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Complete barangay verification")));
+        post("/api/posts", Map.of("content", "Blocked"), token)
+                .andExpect(status().isForbidden());
+        post("/api/concerns", Map.of("description", "Blocked"), token)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void verifiedUserCanCreateAndReloadCategorizedPosts() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Post Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.32]]]}");
+        barangay = barangayRepository.save(barangay);
+        String token = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), token)
+                .andExpect(status().isOk());
+
+        post("/api/posts", Map.of("category", "RECOMMENDATION", "body", "Can anyone recommend a plumber?"), token)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("Recommendation"))
+                .andExpect(jsonPath("$.body").value("Can anyone recommend a plumber?"));
+
+        mvc.perform(get("/api/posts").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("Recommendation"))
+                .andExpect(jsonPath("$[0].author.role").value("RESIDENT"));
+
+        post("/api/posts", Map.of("category", "ANNOUNCEMENT", "body", "Residents cannot create this."), token)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void feedOnlyShowsTheUsersBarangayPostsNewestFirst() throws Exception {
+        Barangay talamban = barangayRepository.save(new Barangay(null, "Z Talamban Feed", "Cebu City"));
+        Barangay labangon = barangayRepository.save(new Barangay(null, "Z Labangon Feed", "Cebu City"));
+
+        String talambanToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", talamban.getId()), talambanToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), talambanToken)
+                .andExpect(status().isOk());
+        post("/api/posts", Map.of("category", "GENERAL", "body", "Older Talamban post"), talambanToken)
+                .andExpect(status().isCreated());
+        post("/api/posts", Map.of("category", "GENERAL", "body", "Newer Talamban post"), talambanToken)
+                .andExpect(status().isCreated());
+
+        String labangonToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", labangon.getId()), labangonToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), labangonToken)
+                .andExpect(status().isOk());
+        post("/api/posts", Map.of("category", "GENERAL", "body", "Labangon-only post"), labangonToken)
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/posts").header("Authorization", "Bearer " + talambanToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].body").value("Newer Talamban post"))
+                .andExpect(jsonPath("$[1].body").value("Older Talamban post"))
+                .andExpect(jsonPath("$[2]").doesNotExist());
+        mvc.perform(get("/api/posts").header("Authorization", "Bearer " + labangonToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].body").value("Labangon-only post"))
+                .andExpect(jsonPath("$[1]").doesNotExist());
+    }
+
     // ---------- Change password ----------
 
     @Test

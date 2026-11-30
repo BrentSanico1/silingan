@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { LocateFixed } from 'lucide-react';
 import { apiFetch } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert, AuthShell } from '../ui.jsx';
 
 function getDevicePosition() {
   return new Promise((resolve, reject) => {
@@ -92,49 +93,41 @@ export default function LocationVerification({ token, barangayName, onVerified, 
   };
 
   return (
-    <div style={styles.authContainer}>
-      <div style={styles.authCard}>
-        <div style={styles.headerArea}>
-          <h1 style={styles.logoTitle}>Verify your location</h1>
-          <p style={styles.subTitle}>Confirm that you are within {barangayName}.</p>
-        </div>
-        {error && <div style={styles.errorBox}>{error}</div>}
-        <div style={styles.infoBox}>
-          Your browser will ask for your current location. Silingan compares it with the registered barangay boundary.
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-          <button style={{ ...styles.submitBtn, width: 'fit-content', marginTop: 0 }} type="button" onClick={verify} disabled={verifying}>
-            {verifying ? 'Checking location...' : 'Use My Current Location'}
-          </button>
-          <button
-            type="button"
-            style={{ ...styles.logoutBtn, width: 'fit-content' }}
-            onClick={chooseAnotherBarangay}
-            disabled={verifying}
-          >
-            Choose a Different Barangay
-          </button>
-        </div>
-        {needsConfirmation && (
-          <div style={{ marginTop: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', color: '#374151' }}>
-              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-              <span>I confirm that I am a resident of {barangayName}.</span>
-            </label>
-            <button
-              style={{ ...styles.submitBtn, backgroundColor: '#475569', marginTop: '12px', width: 'fit-content' }}
-              type="button"
-              onClick={confirmResidency}
-              disabled={!confirmed || verifying}
-            >
-              Confirm My Barangay
-            </button>
-          </div>
-        )}
-        <button type="button" style={{ ...styles.logoutBtn, width: '100%', marginTop: '20px' }} onClick={onLogout}>
-          Log Out
+    <AuthShell title="Verify your location" lede={`Step 2 of 2 — make sure you're within ${barangayName}.`}>
+      <Alert kind="error">{error}</Alert>
+      <p className="hint" style={{ marginBottom: 18, fontSize: 13 }}>
+        Your browser will ask to share your current location. We only compare it with the barangay boundary — it isn't posted anywhere.
+      </p>
+      <div className="form" style={{ gap: 10 }}>
+        <button className="btn btn-primary btn-block" type="button" onClick={verify} disabled={verifying}>
+          <LocateFixed size={16} /> {verifying ? 'Checking location…' : 'Use my current location'}
+        </button>
+        <button type="button" className="btn btn-ghost btn-block" onClick={chooseAnotherBarangay} disabled={verifying}>
+          Choose a different barangay
         </button>
       </div>
-    </div>
+
+      {needsConfirmation && (
+        <div className="panel" style={{ marginTop: 18, background: 'var(--surface-2)' }}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14 }}>
+            <input type="checkbox" style={{ marginTop: 4 }} checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+            <span>I confirm that I am a resident of {barangayName}.</span>
+          </label>
+          <button
+            className="btn btn-muted btn-block"
+            style={{ marginTop: 12 }}
+            type="button"
+            onClick={confirmResidency}
+            disabled={!confirmed || verifying}
+          >
+            Confirm my barangay
+          </button>
+        </div>
+      )}
+
+      <button type="button" className="link-btn" style={{ marginTop: 20 }} onClick={onLogout}>
+        Log out
+      </button>
+    </AuthShell>
   );
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { apiFetch } from '../api.js';
-import { styles } from '../styles.js';
+import { Alert } from '../ui.jsx';
 import Field from './Field.jsx';
 
 // Step 1 of password recovery: ask for the account email and send a reset link.
@@ -31,17 +31,17 @@ export default function ForgotPassword({ onBack }) {
 
   return (
     <>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '6px' }}>Forgot your password?</h2>
-      <p style={{ ...styles.hint, fontSize: '13px', marginBottom: '16px' }}>
-        Enter the email address of your account and we will send you a link to reset your password.
+      <h1 style={{ fontSize: 28, marginBottom: 6 }}>Forgot your password?</h1>
+      <p style={{ color: 'var(--ink-2)', marginBottom: 24 }}>
+        Enter your account's email and we'll send you a link to set a new one.
       </p>
 
-      {error && <div style={styles.errorBox}>{error}</div>}
-      {message && <div style={styles.successBox}>{message}</div>}
+      <Alert kind="error">{error}</Alert>
+      <Alert kind="success">{message}</Alert>
 
-      <form onSubmit={submit} style={styles.form} noValidate>
+      <form onSubmit={submit} className="form" noValidate>
         <Field
-          label="Email Address"
+          label="Email"
           name="forgot-email"
           type="email"
           placeholder="juan@example.com"
@@ -49,11 +49,11 @@ export default function ForgotPassword({ onBack }) {
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
         />
-        <button style={styles.submitBtn} type="submit" disabled={loading}>
-          {loading ? 'Sending...' : 'Send Reset Link'}
+        <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
+          {loading ? 'Sending…' : 'Send reset link'}
         </button>
-        <button type="button" style={{ ...styles.linkBtn, textAlign: 'center' }} onClick={onBack}>
-          Back to Sign In
+        <button type="button" className="link-btn" onClick={onBack}>
+          ← Back to sign in
         </button>
       </form>
     </>

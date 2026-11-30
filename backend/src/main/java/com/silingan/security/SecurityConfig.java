@@ -62,7 +62,8 @@ public class SecurityConfig {
                 .successHandler(oauth2LoginSuccessHandler)
                 .failureHandler(oauth2LoginFailureHandler)
             )
-            .addFilterBefore(new JwtAuthenticationFilter(jwtUtil, userRepository), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthenticationFilter(jwtUtil, userRepository), UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new BarangayVerificationFilter(userRepository), JwtAuthenticationFilter.class);
 
         return http.build();
     }
