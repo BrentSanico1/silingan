@@ -65,7 +65,9 @@ Password policy (registration, change, and reset): 8–72 characters, with at le
 | PUT | `/api/users/me/location-verification` | Bearer | Verify device coordinates against the selected barangay boundary |
 | PUT | `/api/users/me/location-confirmation` | Bearer | Record resident confirmation when GPS cannot verify the boundary |
 | GET | `/api/posts` | Verified bearer | List posts from the user’s barangay, newest first |
-| POST | `/api/posts` | Verified bearer | Create a categorized community post |
+| POST | `/api/posts` | Verified bearer | Create a categorized post; officials supply title, content, and type for announcements |
+
+Only accounts with the `OFFICIAL` role can submit the `ANNOUNCEMENT` category.
 
 Community API routes (`/api/feed`, `/api/posts`, `/api/comments`, and `/api/concerns`) require a completed GPS verification or residency confirmation.
 | POST | `/api/admin/barangays` | Admin Bearer | Register a barangay with a GeoJSON Polygon boundary |

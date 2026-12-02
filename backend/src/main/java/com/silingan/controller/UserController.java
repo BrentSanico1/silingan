@@ -7,6 +7,7 @@ import com.silingan.dto.LocationConfirmationRequest;
 import com.silingan.dto.SelectBarangayRequest;
 import com.silingan.dto.UpdateProfileRequest;
 import com.silingan.dto.UserProfileResponse;
+import com.silingan.dto.RegisterFcmTokenRequest;
 import com.silingan.model.User;
 import com.silingan.security.JwtUtil;
 import com.silingan.service.UserService;
@@ -76,6 +77,14 @@ public class UserController {
                                                                 @Valid @RequestBody LocationConfirmationRequest request) {
         User user = userService.confirmBarangayResidency(authentication.getName(), request);
         return ResponseEntity.ok(UserProfileResponse.from(user));
+    }
+
+    /** Stores the current browser/device's Firebase token for notifications (FR-035). */
+    @PutMapping("/me/fcm-token")
+    public ResponseEntity<Void> registerFcmToken(Authentication authentication,
+                                                 @Valid @RequestBody RegisterFcmTokenRequest request) {
+        userService.registerFcmDeviceToken(authentication.getName(), request);
+        return ResponseEntity.noContent().build();
     }
 
     /**

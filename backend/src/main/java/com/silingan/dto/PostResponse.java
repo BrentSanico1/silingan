@@ -13,18 +13,32 @@ public record PostResponse(
         Author author,
         Instant createdAt,
         String category,
+        String title,
+        String noticeType,
         String body,
         String status,
+        Double latitude,
+        Double longitude,
+        String location,
+        String photoUrl,
+        boolean pinned,
+        String remark,
         int likes,
-        List<Object> comments
+        List<CommentResponse> comments
 ) {
-    public record Author(String name, String role, boolean office) {}
+    public record Author(String name, String role, boolean office, boolean verified) {}
 
-    public static PostResponse from(CommunityPost post) {
+    public static PostResponse from(CommunityPost post, List<CommentResponse> comments) {
         boolean official = post.getAuthor().getRole() == Role.OFFICIAL;
-        String status = post.getCategory() == PostCategory.CONCERN ? "SUBMITTED" : null;
+        String status = post.getConcernStatus() != null ? post.getConcernStatus().name() : null;
         return new PostResponse(post.getId(),
-                new Author(post.getAuthor().getName(), post.getAuthor().getRole().name(), official),
-                post.getCreatedAt(), post.getCategory().getLabel(), post.getBody(), status, 0, List.of());
+                new Author(post.getAuthor().getName(), post.getAuthor().getRole().name(), official,
+                        post.getAuthor().isLocationVerified() || post.getAuthor().isLocationConfirmedByUser()),
+                post.getCreatedAt(), post.getCategory().getLabel(), post.getTitle(),
+                post.getAnnouncementType() != null ? post.getAnnouncementType().getLabel() : null,
+                post.getBody(), status, post.getLatitude(), post.getLongitude(), post.getLocationLabel(), post.getPhotoUrl(),
+                post.getAnnouncementType() == com.silingan.model.AnnouncementType.EMERGENCY_ALERT,
+                post.getOfficialRemark(),
+                0, comments);
     }
 }

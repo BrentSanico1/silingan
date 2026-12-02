@@ -2,7 +2,8 @@
 // responses into an Error carrying `status` and `fieldErrors` from the backend.
 export async function apiFetch(path, { method = 'GET', body, token } = {}) {
   const headers = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFormData = body instanceof FormData;
+  if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   let res;
@@ -10,7 +11,7 @@ export async function apiFetch(path, { method = 'GET', body, token } = {}) {
     res = await fetch(path, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined
     });
   } catch {
     const err = new Error('Cannot reach the server. Check that the backend is running.');

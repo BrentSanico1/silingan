@@ -3,8 +3,10 @@ package com.silingan;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.silingan.repository.PasswordResetTokenRepository;
 import com.silingan.repository.BarangayRepository;
+import com.silingan.repository.FcmDeviceTokenRepository;
 import com.silingan.model.Barangay;
 import com.silingan.service.MailService;
+import com.silingan.service.PhotoUploadService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -26,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,7 +51,9 @@ class ProfileAndPasswordIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired PasswordResetTokenRepository tokenRepository;
     @Autowired BarangayRepository barangayRepository;
+    @Autowired FcmDeviceTokenRepository fcmDeviceTokenRepository;
     @MockBean MailService mailService;
+    @MockBean PhotoUploadService photoUploadService;
 
     // ---------- helpers ----------
 
@@ -67,6 +73,23 @@ class ProfileAndPasswordIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
         if (token != null) req.header("Authorization", "Bearer " + token);
         return mvc.perform(req);
+    }
+
+    private ResultActions patch(String url, Object body, String token) throws Exception {
+        var req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(url)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        if (token != null) req.header("Authorization", "Bearer " + token);
+        return mvc.perform(req);
+    }
+
+    private ResultActions postConcernWithPhoto(Map<String, Object> body, String token) throws Exception {
+        MockMultipartFile postPart = new MockMultipartFile(
+                "post", "post.json", MediaType.APPLICATION_JSON_VALUE, json.writeValueAsBytes(body));
+        MockMultipartFile photoPart = new MockMultipartFile(
+                "photo", "evidence.png", MediaType.IMAGE_PNG_VALUE, new byte[]{(byte) 137, 80, 78, 71});
+        var request = multipart("/api/posts/with-photo").file(postPart).file(photoPart);
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return mvc.perform(request);
     }
 
     private ResultActions getMe(String token) throws Exception {
@@ -181,8 +204,7 @@ class ProfileAndPasswordIntegrationTest {
 
         mvc.perform(get("/api/barangays").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(barangay.getId()))
-                .andExpect(jsonPath("$[0].name").value("Barangay Lahug"));
+                .andExpect(jsonPath("$[*].name", hasItem("Barangay Lahug")));
         mvc.perform(get("/api/barangays")).andExpect(status().isUnauthorized());
 
         put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token)
@@ -308,6 +330,156 @@ class ProfileAndPasswordIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].body").value("Labangon-only post"))
                 .andExpect(jsonPath("$[1]").doesNotExist());
+    }
+
+    @Test
+    void verifiedUserCanCommentOnPostsInTheirBarangay() throws Exception {
+        Barangay barangay = barangayRepository.save(new Barangay(null, "Z Comment Test", "Cebu City"));
+        String authorToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), authorToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), authorToken)
+                .andExpect(status().isOk());
+        String postBody = post("/api/posts", Map.of("category", "GENERAL", "body", "A post for comments"), authorToken)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long postId = json.readTree(postBody).get("id").asLong();
+
+        post("/api/posts/" + postId + "/comments", Map.of("body", "Helpful comment"), authorToken)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.author").value("Juan dela Cruz"))
+                .andExpect(jsonPath("$.body").value("Helpful comment"));
+        mvc.perform(get("/api/posts").header("Authorization", "Bearer " + authorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].comments[0].body").value("Helpful comment"));
+
+        Barangay otherBarangay = barangayRepository.save(new Barangay(null, "Z Other Comment Test", "Cebu City"));
+        String outsiderToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", otherBarangay.getId()), outsiderToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), outsiderToken)
+                .andExpect(status().isOk());
+        post("/api/posts/" + postId + "/comments", Map.of("body", "Should not be visible"), outsiderToken)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void verifiedOfficialCanCreateAnnouncementWithTitleContentAndType() throws Exception {
+        Barangay barangay = barangayRepository.save(new Barangay(null, "Z Announcement Test", "Cebu City"));
+        String officialToken = register(uniqueEmail(), "OFFICIAL");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), officialToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), officialToken)
+                .andExpect(status().isOk());
+
+        post("/api/posts", Map.of(
+                "category", "ANNOUNCEMENT",
+                "title", "Free anti-rabies vaccination",
+                "body", "Visit the covered court this Saturday from 8 AM to 12 NN.",
+                "announcementType", "HEALTH_CAMPAIGN"), officialToken)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("Announcement"))
+                .andExpect(jsonPath("$.title").value("Free anti-rabies vaccination"))
+                .andExpect(jsonPath("$.noticeType").value("Health Campaign"));
+    }
+
+    @Test
+    void residentsAndAdminsCannotCreateOfficialAnnouncements() throws Exception {
+        Barangay barangay = barangayRepository.save(new Barangay(null, "Z Announcement Restriction", "Cebu City"));
+        String residentToken = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), residentToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), residentToken)
+                .andExpect(status().isOk());
+
+        Map<String, String> announcement = Map.of(
+                "category", "ANNOUNCEMENT", "title", "Official message",
+                "body", "This must come from an official.", "announcementType", "MEETING");
+        post("/api/posts", announcement, residentToken)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Only officials can create announcements."));
+
+        String adminToken = register(uniqueEmail(), "ADMIN");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), adminToken)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), adminToken)
+                .andExpect(status().isOk());
+        // Administrators use system-administration routes, not the official notice route.
+        post("/api/posts", announcement, adminToken)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Only officials can create announcements."));
+    }
+
+    @Test
+    void verifiedUserCanSubmitConcernWithPersistedMapPin() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Concern Map Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.32]]]}");
+        barangay = barangayRepository.save(barangay);
+        String token = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token)
+                .andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), token)
+                .andExpect(status().isOk());
+
+        post("/api/posts", Map.of("category", "CONCERN", "body", "Road needs repair"), token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Pin the concern location on the map before submitting."));
+        postConcernWithPhoto(Map.of(
+                "category", "CONCERN", "body", "Road needs repair",
+                "latitude", 10.325, "longitude", 123.905,
+                "locationLabel", "Near the covered court"), token)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.latitude").value(10.325))
+                .andExpect(jsonPath("$.longitude").value(123.905))
+                .andExpect(jsonPath("$.location").value("Near the covered court"));
+
+        postConcernWithPhoto(Map.of(
+                "category", "CONCERN", "body", "Pin outside the barangay",
+                "latitude", 10.40, "longitude", 123.95), token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("The concern pin must be inside your selected barangay boundary."));
+    }
+
+    @Test
+    void authenticatedUserCanRegisterAndRefreshAnFcmDeviceToken() throws Exception {
+        String email = uniqueEmail();
+        String token = register(email, "RESIDENT");
+        String deviceToken = "fcm-device-token-example-123";
+
+        put("/api/users/me/fcm-token", Map.of("token", deviceToken), token)
+                .andExpect(status().isNoContent());
+        put("/api/users/me/fcm-token", Map.of("token", deviceToken), token)
+                .andExpect(status().isNoContent());
+
+        assertThat(fcmDeviceTokenRepository.findByToken(deviceToken)).isPresent();
+        assertThat(fcmDeviceTokenRepository.findByToken(deviceToken).orElseThrow().getToken()).isEqualTo(deviceToken);
+    }
+
+    @Test
+    void onlySameBarangayOfficialCanUpdateAConcernStatusAndResidentsCanSeeIt() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Concern Status Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.90,10.32],[123.91,10.32],[123.91,10.33],[123.90,10.32]]]}");
+        barangay = barangayRepository.save(barangay);
+        String residentToken = register(uniqueEmail(), "RESIDENT");
+        String officialToken = register(uniqueEmail(), "OFFICIAL");
+        for (String token : new String[]{residentToken, officialToken}) {
+            put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token).andExpect(status().isOk());
+            put("/api/users/me/location-confirmation", Map.of("confirmed", true), token).andExpect(status().isOk());
+        }
+        String concernResponse = postConcernWithPhoto(Map.of("category", "CONCERN", "body", "Drain is blocked",
+                "latitude", 10.325, "longitude", 123.905), residentToken)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long concernId = json.readTree(concernResponse).get("id").asLong();
+
+        patch("/api/posts/" + concernId + "/concern-status", Map.of("status", "ACKNOWLEDGED"), residentToken)
+                .andExpect(status().isForbidden());
+        patch("/api/posts/" + concernId + "/concern-status", Map.of("status", "IN_PROGRESS"), officialToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        mvc.perform(get("/api/posts").header("Authorization", "Bearer " + residentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"));
     }
 
     // ---------- Change password ----------

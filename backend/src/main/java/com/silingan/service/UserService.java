@@ -1,18 +1,18 @@
 package com.silingan.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.silingan.dto.ChangePasswordRequest;
 import com.silingan.dto.LocationConfirmationRequest;
 import com.silingan.dto.LocationVerificationRequest;
 import com.silingan.dto.SelectBarangayRequest;
 import com.silingan.dto.UpdateProfileRequest;
+import com.silingan.dto.RegisterFcmTokenRequest;
 import com.silingan.exception.ApiException;
 import com.silingan.model.Barangay;
 import com.silingan.model.User;
 import com.silingan.repository.BarangayRepository;
 import com.silingan.repository.UserRepository;
+import com.silingan.repository.FcmDeviceTokenRepository;
+import com.silingan.model.FcmDeviceToken;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,15 +32,18 @@ public class UserService {
     private final BarangayRepository barangayRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
-    private final ObjectMapper objectMapper;
+    private final BarangayBoundaryService barangayBoundaryService;
+    private final FcmDeviceTokenRepository fcmDeviceTokenRepository;
 
     public UserService(UserRepository userRepository, BarangayRepository barangayRepository,
-                       PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, ObjectMapper objectMapper) {
+                       PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, BarangayBoundaryService barangayBoundaryService,
+                       FcmDeviceTokenRepository fcmDeviceTokenRepository) {
         this.userRepository = userRepository;
         this.barangayRepository = barangayRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
-        this.objectMapper = objectMapper;
+        this.barangayBoundaryService = barangayBoundaryService;
+        this.fcmDeviceTokenRepository = fcmDeviceTokenRepository;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +79,7 @@ public class UserService {
         }
         user.setLatitude(request.latitude());
         user.setLongitude(request.longitude());
-        user.setLocationVerified(isPointInsidePolygon(request.longitude(), request.latitude(), barangay.getBoundaryGeoJson()));
+        user.setLocationVerified(barangayBoundaryService.contains(request.longitude(), request.latitude(), barangay.getBoundaryGeoJson()));
         user.setLocationConfirmedByUser(false);
         user.setUpdatedAt(Instant.now());
         return userRepository.save(user);
@@ -129,6 +132,18 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    /** FR-035: save or refresh the signed-in browser/device's Firebase registration token. */
+    @Transactional
+    public void registerFcmDeviceToken(String email, RegisterFcmTokenRequest request) {
+        User user = getByEmail(email);
+        String token = request.token().trim();
+        FcmDeviceToken deviceToken = fcmDeviceTokenRepository.findByToken(token).orElseGet(FcmDeviceToken::new);
+        deviceToken.setToken(token);
+        deviceToken.setUser(user);
+        deviceToken.setUpdatedAt(Instant.now());
+        fcmDeviceTokenRepository.save(deviceToken);
+    }
+
     /**
      * Verifies the current password, stores the BCrypt hash of the new one, and bumps the
      * token version so every JWT issued under the old password is rejected.
@@ -152,53 +167,6 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(rawPassword));
         user.setTokenVersion(user.getTokenVersion() + 1);
         user.setPasswordChangedAt(Instant.now());
-    }
-
-    private boolean isPointInsidePolygon(double longitude, double latitude, String geoJson) {
-        try {
-            JsonNode root = objectMapper.readTree(geoJson);
-            JsonNode ring = root.path("coordinates").path(0);
-            if (!"Polygon".equals(root.path("type").asText()) || !ring.isArray() || ring.size() < 4) {
-                throw ApiException.badRequest("The selected barangay has an invalid location boundary.");
-            }
-
-            boolean inside = false;
-            for (int current = 0, previous = ring.size() - 1; current < ring.size(); previous = current++) {
-                JsonNode currentPoint = ring.get(current);
-                JsonNode previousPoint = ring.get(previous);
-                if (!isCoordinate(currentPoint) || !isCoordinate(previousPoint)) {
-                    throw ApiException.badRequest("The selected barangay has an invalid location boundary.");
-                }
-                double currentLongitude = currentPoint.get(0).asDouble();
-                double currentLatitude = currentPoint.get(1).asDouble();
-                double previousLongitude = previousPoint.get(0).asDouble();
-                double previousLatitude = previousPoint.get(1).asDouble();
-
-                if (isPointOnSegment(longitude, latitude, previousLongitude, previousLatitude,
-                        currentLongitude, currentLatitude)) {
-                    return true;
-                }
-                boolean crossesLatitude = (currentLatitude > latitude) != (previousLatitude > latitude);
-                if (crossesLatitude && longitude < (previousLongitude - currentLongitude)
-                        * (latitude - currentLatitude) / (previousLatitude - currentLatitude) + currentLongitude) {
-                    inside = !inside;
-                }
-            }
-            return inside;
-        } catch (JsonProcessingException ex) {
-            throw ApiException.badRequest("The selected barangay has an invalid location boundary.");
-        }
-    }
-
-    private static boolean isCoordinate(JsonNode point) {
-        return point.isArray() && point.size() >= 2 && point.get(0).isNumber() && point.get(1).isNumber();
-    }
-
-    private static boolean isPointOnSegment(double x, double y, double x1, double y1, double x2, double y2) {
-        double crossProduct = (y - y1) * (x2 - x1) - (x - x1) * (y2 - y1);
-        if (Math.abs(crossProduct) > 1e-10) return false;
-        return x >= Math.min(x1, x2) - 1e-10 && x <= Math.max(x1, x2) + 1e-10
-                && y >= Math.min(y1, y2) - 1e-10 && y <= Math.max(y1, y2) + 1e-10;
     }
 
     private static String blankToNull(String value) {

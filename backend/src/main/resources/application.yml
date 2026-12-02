@@ -1,6 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://aws-1-ap-northeast-1.pooler.supabase.com:6543/postgres?sslmode=require
+    # Supabase's transaction pooler can reuse backend sessions. Disable JDBC server-side
+    # prepared statements to prevent "prepared statement already exists" during Hibernate startup.
+    url: jdbc:postgresql://aws-1-ap-northeast-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0
     username: postgres.zbkoxuhsotcimecdbipp
     password: ${SUPABASE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
@@ -47,3 +49,9 @@ app:
   password-reset:
     expiry-minutes: ${PASSWORD_RESET_EXPIRY_MINUTES:30}
     resend-cooldown-seconds: 60
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+  api-key: ${CLOUDINARY_API_KEY:}
+  api-secret: ${CLOUDINARY_API_SECRET:}
+firebase:
+  service-account-json: ${FIREBASE_SERVICE_ACCOUNT_JSON:}

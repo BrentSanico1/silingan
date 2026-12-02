@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   Home, AlertTriangle, Megaphone, ShieldCheck, UserRound, KeyRound, LogOut,
-  PanelLeftClose, PanelLeftOpen, MapPin
+  PanelLeftClose, PanelLeftOpen, MapPin, Bell
 } from 'lucide-react';
 import { PASSWORD_RULES, apiFetch } from './api.js';
+import { requestFcmToken } from './firebase.js';
 import ForgotPassword from './components/ForgotPassword.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import ProfilePage from './components/ProfilePage.jsx';
@@ -12,6 +13,8 @@ import BarangaySelection from './components/BarangaySelection.jsx';
 import BarangayAdministration from './components/BarangayAdministration.jsx';
 import LocationVerification from './components/LocationVerification.jsx';
 import Feed from './components/Feed.jsx';
+import ModerationQueue from './components/ModerationQueue.jsx';
+import RoleManagement from './components/RoleManagement.jsx';
 import { AuthShell, Alert, Avatar, Logo, ROLE_LABEL } from './ui.jsx';
 
 const isResetPath = () => window.location.pathname.replace(/\/+$/, '') === '/reset-password';
@@ -39,6 +42,8 @@ const PAGE_TITLES = {
   concerns: 'Concerns',
   official: 'Official notices',
   admin: 'Barangays',
+  moderation: 'Moderation',
+  roles: 'Role management',
   profile: 'Profile',
   security: 'Password & security'
 };
@@ -65,6 +70,8 @@ export default function App() {
   const [profileReload, setProfileReload] = useState(0);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [posts, setPosts] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
     if (googleLogin || window.location.hash.startsWith('#oauth_error=')) {
@@ -130,6 +137,24 @@ export default function App() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.email, profile?.barangayId, profile?.locationVerified, profile?.locationConfirmedByUser]);
+
+  useEffect(() => {
+    if (!user || !token) return;
+    requestFcmToken().then((fcmToken) => fcmToken && apiFetch('/api/users/me/fcm-token', { method: 'PUT', token, body: { token: fcmToken } }))
+      .catch(() => { /* Notifications remain optional when permission/configuration is unavailable. */ });
+  }, [token, user?.email]);
+
+  useEffect(() => {
+    if (!user || !token) { setNotifications([]); return; }
+    let active = true;
+    const load = () => apiFetch('/api/notifications', { token })
+      .then((items) => { if (active) setNotifications(items); })
+      .catch((err) => { if (err.status === 401) handleUnauthorized(err.message); });
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.email]);
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -382,7 +407,9 @@ export default function App() {
     { id: 'home', label: 'Home', icon: Home },
     { id: 'concerns', label: 'Concerns', icon: AlertTriangle },
     { id: 'official', label: 'Official notices', icon: Megaphone },
-    ...(user.role === 'ADMIN' ? [{ id: 'admin', label: 'Barangays', icon: ShieldCheck }] : [])
+    ...(user.role === 'ADMIN' ? [{ id: 'admin', label: 'Barangays', icon: ShieldCheck }] : []),
+    ...(['ADMIN', 'OFFICIAL'].includes(user.role) ? [{ id: 'moderation', label: 'Moderation', icon: ShieldCheck }] : []),
+    ...(user.role === 'ADMIN' ? [{ id: 'roles', label: 'Roles', icon: ShieldCheck }] : [])
   ];
   const accountNav = [
     { id: 'profile', label: 'Profile', icon: UserRound },
@@ -410,6 +437,17 @@ export default function App() {
   const myConcerns = posts.filter((p) => p.category === 'Concern' && p.author.name === user.name);
   const openConcerns = posts.filter((p) => p.category === 'Concern' && p.status !== 'RESOLVED');
   const notices = posts.filter((p) => p.author.role === 'OFFICIAL' && p.category === 'Announcement').slice(0, 3);
+  const unreadNotifications = notifications.filter((item) => !item.read).length;
+  const openNotification = async (item) => {
+    if (!item.read) {
+      try {
+        const updated = await apiFetch(`/api/notifications/${item.id}/read`, { method: 'PATCH', token });
+        setNotifications((all) => all.map((current) => current.id === updated.id ? updated : current));
+      } catch (err) { if (err.status === 401) handleUnauthorized(err.message); }
+    }
+    setNotificationsOpen(false);
+    setActiveTab(item.type === 'OFFICIAL_ANNOUNCEMENT' ? 'official' : item.type === 'CONCERN_STATUS' ? 'concerns' : 'home');
+  };
 
   return (
     <div className="shell">
@@ -451,7 +489,25 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <h1>{PAGE_TITLES[activeTab]}</h1>
-          {barangayName && <span className="place"><MapPin size={14} /> {barangayName}</span>}
+          <div className="topbar-actions">
+            <div className="notifications-wrap">
+              <button className="icon-btn notification-button" onClick={() => setNotificationsOpen((value) => !value)} aria-label="Notifications" aria-expanded={notificationsOpen}>
+                <Bell size={19} />
+                {unreadNotifications > 0 && <span className="notification-count">{unreadNotifications > 9 ? '9+' : unreadNotifications}</span>}
+              </button>
+              {notificationsOpen && (
+                <div className="notification-menu">
+                  <b>Notifications</b>
+                  {notifications.length === 0 ? <p>No notifications yet.</p> : notifications.map((item) => (
+                    <button key={item.id} className={`notification-item${item.read ? '' : ' unread'}`} onClick={() => openNotification(item)}>
+                      <strong>{item.title}</strong><span>{item.message}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {barangayName && <span className="place"><MapPin size={14} /> {barangayName}</span>}
+          </div>
         </header>
 
         <div className={`page${isFeedTab ? '' : ' single'}`}>
@@ -467,6 +523,12 @@ export default function App() {
             )}
             {activeTab === 'admin' && user.role === 'ADMIN' && (
               <BarangayAdministration token={token} onUnauthorized={handleUnauthorized} />
+            )}
+            {activeTab === 'moderation' && ['ADMIN', 'OFFICIAL'].includes(user.role) && (
+              <ModerationQueue token={token} onUnauthorized={handleUnauthorized} />
+            )}
+            {activeTab === 'roles' && user.role === 'ADMIN' && (
+              <RoleManagement token={token} currentEmail={user.email} onUnauthorized={handleUnauthorized} />
             )}
             {activeTab === 'profile' && (
               <ProfilePage

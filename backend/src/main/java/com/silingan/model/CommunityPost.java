@@ -27,6 +27,30 @@ public class CommunityPost {
     @Column(nullable = false, length = 2000)
     private String body;
 
+    @Column(length = 150)
+    private String title;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "announcement_type", length = 40)
+    private AnnouncementType announcementType;
+
+    /** Map pin saved for concern posts; later boundary validation uses these values. */
+    private Double latitude;
+    private Double longitude;
+
+    @Column(name = "location_label", length = 200)
+    private String locationLabel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "concern_status", length = 20)
+    private ConcernStatus concernStatus;
+
+    @Column(name = "official_remark", length = 500)
+    private String officialRemark;
+
+    @Column(name = "photo_url", length = 1000)
+    private String photoUrl;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -44,5 +68,21 @@ public class CommunityPost {
     public void setCategory(PostCategory category) { this.category = category; }
     public String getBody() { return body; }
     public void setBody(String body) { this.body = body; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public AnnouncementType getAnnouncementType() { return announcementType; }
+    public void setAnnouncementType(AnnouncementType announcementType) { this.announcementType = announcementType; }
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+    public String getLocationLabel() { return locationLabel; }
+    public void setLocationLabel(String locationLabel) { this.locationLabel = locationLabel; }
+    public ConcernStatus getConcernStatus() { return concernStatus; }
+    public void setConcernStatus(ConcernStatus concernStatus) { this.concernStatus = concernStatus; }
+    public String getOfficialRemark() { return officialRemark; }
+    public void setOfficialRemark(String officialRemark) { this.officialRemark = officialRemark; }
+    public String getPhotoUrl() { return photoUrl; }
+    public void setPhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
     public Instant getCreatedAt() { return createdAt; }
 }
