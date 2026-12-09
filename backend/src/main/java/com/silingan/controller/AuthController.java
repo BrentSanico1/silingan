@@ -48,32 +48,20 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
-        if (request.getEmail() == null || request.getEmail().trim().isEmpty() ||
-            request.getPassword() == null || request.getPassword().trim().isEmpty() ||
-            request.getName() == null || request.getName().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of(ERROR, "Name, email, and password are required."));
-        }
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
         passwordPolicy.validate(request.getPassword());
 
         if (userRepository.existsByEmail(request.getEmail().trim().toLowerCase())) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(ERROR, "An account with this email already exists."));
         }
 
-        Role assignedRole = Role.RESIDENT;
-        if (request.getRole() != null) {
-            try {
-                assignedRole = Role.valueOf(request.getRole().trim().toUpperCase());
-            } catch (IllegalArgumentException e) {
-                assignedRole = Role.RESIDENT;
-            }
-        }
-
         User user = new User();
         user.setName(request.getName().trim());
         user.setEmail(request.getEmail().trim().toLowerCase());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole(assignedRole);
+        // Public signup must never grant elevated privileges. Existing administrators
+        // assign OFFICIAL and ADMIN roles through the protected admin endpoint.
+        user.setRole(Role.RESIDENT);
 
         userRepository.save(user);
 

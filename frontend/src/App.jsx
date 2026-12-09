@@ -16,8 +16,11 @@ import Feed from './components/Feed.jsx';
 import ModerationQueue from './components/ModerationQueue.jsx';
 import RoleManagement from './components/RoleManagement.jsx';
 import { AuthShell, Alert, Avatar, Logo, ROLE_LABEL } from './ui.jsx';
+import NotFoundPage from './components/NotFoundPage.jsx';
 
 const isResetPath = () => window.location.pathname.replace(/\/+$/, '') === '/reset-password';
+const isKnownPath = () => ['/', '/reset-password'].includes(window.location.pathname.replace(/\/+$/, '') || '/');
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 
 function readGoogleLoginResult() {
   const params = new URLSearchParams(window.location.hash.slice(1));
@@ -57,7 +60,7 @@ export default function App() {
   });
   const [token, setToken] = useState(() => googleLogin?.token || localStorage.getItem('silingan_token') || '');
   const [isRegistering, setIsRegistering] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'RESIDENT' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
@@ -163,7 +166,7 @@ export default function App() {
 
     const endpoint = isRegistering ? '/api/auth/register' : '/api/auth/login';
     const payload = isRegistering
-      ? { name: form.name, email: form.email, password: form.password, role: form.role }
+      ? { name: form.name, email: form.email, password: form.password }
       : { email: form.email, password: form.password };
 
     try {
@@ -178,7 +181,7 @@ export default function App() {
       }
       setToken(data.token);
       setUser({ email: data.email, name: data.name, role: data.role });
-      setForm({ name: '', email: '', password: '', role: 'RESIDENT' });
+      setForm({ name: '', email: '', password: '' });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -226,6 +229,8 @@ export default function App() {
       </AuthShell>
     );
   }
+
+  if (!isKnownPath()) return <NotFoundPage />;
 
   if (!user && authView === 'forgot') {
     return (
@@ -310,21 +315,7 @@ export default function App() {
             {isRegistering && <span className="hint">{PASSWORD_RULES}</span>}
           </div>
 
-          {isRegistering && (
-            <div className="field">
-              <label className="field-label" htmlFor="auth-role">I am a…</label>
-              <select
-                id="auth-role"
-                className="input"
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-              >
-                <option value="RESIDENT">Resident</option>
-                <option value="OFFICIAL">Barangay Official</option>
-                <option value="ADMIN">System Administrator</option>
-              </select>
-            </div>
-          )}
+          {isRegistering && <p className="hint">New accounts begin as residents. A system administrator can assign official roles after verification.</p>}
 
           <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
             {loading ? 'Please wait…' : (isRegistering ? 'Create account' : 'Sign in')}
@@ -332,7 +323,7 @@ export default function App() {
         </form>
 
         <div className="divider">or</div>
-        <a href="http://localhost:8080/oauth2/authorization/google" className="btn btn-ghost btn-block">
+        <a href={`${apiBaseUrl}/oauth2/authorization/google`} className="btn btn-ghost btn-block">
           <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
             <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>

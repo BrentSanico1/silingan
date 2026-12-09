@@ -4,7 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.silingan.repository.PasswordResetTokenRepository;
 import com.silingan.repository.BarangayRepository;
 import com.silingan.repository.FcmDeviceTokenRepository;
+import com.silingan.repository.UserRepository;
 import com.silingan.model.Barangay;
+import com.silingan.model.Role;
+import com.silingan.model.User;
+import com.silingan.security.JwtUtil;
 import com.silingan.service.MailService;
 import com.silingan.service.PhotoUploadService;
 import org.junit.jupiter.api.Test;
@@ -52,6 +56,8 @@ class ProfileAndPasswordIntegrationTest {
     @Autowired PasswordResetTokenRepository tokenRepository;
     @Autowired BarangayRepository barangayRepository;
     @Autowired FcmDeviceTokenRepository fcmDeviceTokenRepository;
+    @Autowired UserRepository userRepository;
+    @Autowired JwtUtil jwtUtil;
     @MockBean MailService mailService;
     @MockBean PhotoUploadService photoUploadService;
 
@@ -103,7 +109,14 @@ class ProfileAndPasswordIntegrationTest {
                 Map.of("name", "Juan dela Cruz", "email", email, "password", PASSWORD, "role", role), null)
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("token").asText();
+        if ("RESIDENT".equals(role)) return json.readTree(body).get("token").asText();
+
+        // Privileged users are seeded directly for authorization tests. The public
+        // registration endpoint intentionally creates residents only.
+        User seededUser = userRepository.findByEmail(email).orElseThrow();
+        seededUser.setRole(Role.valueOf(role));
+        userRepository.save(seededUser);
+        return jwtUtil.generateToken(seededUser);
     }
 
     private ResultActions login(String email, String password) throws Exception {
@@ -140,6 +153,16 @@ class ProfileAndPasswordIntegrationTest {
         post("/api/auth/register", Map.of("name", "Weak", "email", uniqueEmail(), "password", "short"), null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("8-72 characters")));
+    }
+
+    @Test
+    void publicRegistrationAlwaysCreatesAResident() throws Exception {
+        String email = uniqueEmail();
+        post("/api/auth/register", Map.of("name", "Privilege Attempt", "email", email,
+                "password", PASSWORD, "role", "ADMIN"), null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("RESIDENT"));
+        assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.RESIDENT);
     }
 
     // ---------- Profile ----------

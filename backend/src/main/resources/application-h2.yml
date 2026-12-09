@@ -12,3 +12,7 @@ spring:
     hibernate:
       ddl-auto: create-drop
     show-sql: false
+
+# Non-production value used only by the automated in-memory test profile.
+jwt:
+  secret: hardening-test-secret-that-is-at-least-thirty-two-characters

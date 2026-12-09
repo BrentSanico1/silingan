@@ -4,6 +4,7 @@ import com.silingan.repository.UserRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -26,14 +27,17 @@ public class SecurityConfig {
     private final UserRepository userRepository;
     private final OAuth2LoginSuccessHandler oauth2LoginSuccessHandler;
     private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
+    private final String frontendUrl;
 
     public SecurityConfig(JwtUtil jwtUtil, UserRepository userRepository,
                           OAuth2LoginSuccessHandler oauth2LoginSuccessHandler,
-                          OAuth2LoginFailureHandler oauth2LoginFailureHandler) {
+                          OAuth2LoginFailureHandler oauth2LoginFailureHandler,
+                          @Value("${app.frontend-url}") String frontendUrl) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.oauth2LoginSuccessHandler = oauth2LoginSuccessHandler;
         this.oauth2LoginFailureHandler = oauth2LoginFailureHandler;
+        this.frontendUrl = frontendUrl;
     }
 
     @Bean
@@ -78,7 +82,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000"));
+        config.setAllowedOrigins(List.of(frontendUrl));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

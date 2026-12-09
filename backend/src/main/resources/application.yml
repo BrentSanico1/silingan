@@ -41,7 +41,7 @@ spring:
           starttls:
             enable: true
 jwt:
-  secret: ${JWT_SECRET:your_jwt_secret_key_here}
+  secret: ${JWT_SECRET}
   expirationMs: ${JWT_EXPIRATION_MS:86400000} # 1 day
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
