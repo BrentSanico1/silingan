@@ -110,7 +110,7 @@ From the repository root:
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"   # in-memory H2 database, data resets on restart
-.\mvnw.cmd test                                             # 10 API integration tests for Increments 1 and 2
+.\mvnw.cmd test                                             # API integration and hardening regression tests
 ```
 
 Screenshots of every step are in [docs/screenshots](docs/screenshots). The completion report is [docs/Increment-2-Completion-Report.pdf](docs/Increment-2-Completion-Report.pdf).
@@ -166,6 +166,37 @@ On macOS / Linux, use `./mvnw` instead of `.\mvnw.cmd` from `backend/`.
 You can also run Maven from the repository root with `.\backend\mvnw.cmd -f backend/pom.xml test`
 or `.\backend\mvnw.cmd -f backend/pom.xml spring-boot:run`.
 
+### 4. Automated verification
+
+Run these checks from the repository root before submitting a change:
+
+```powershell
+# Backend API, validation, authorization, ownership, and integration-fallback tests
+.\backend\mvnw.cmd -f backend\pom.xml test
+
+# Frontend production build check
+cd frontend
+npm install
+npm run build
+```
+
+The API tests use the `h2` profile, so they do not need a Supabase database or real Cloudinary/Firebase credentials. The production backend does require its secrets through environment variables; never commit keys or service-account JSON files.
+
+### 5. External-service configuration
+
+Cloudinary uploads and Firebase Cloud Messaging are optional integrations. Configure them only as environment variables before starting the backend:
+
+```powershell
+$env:JWT_SECRET = "a-long-random-secret-used-only-for-this-app"
+$env:FRONTEND_URL = "http://localhost:5173"
+$env:CLOUDINARY_CLOUD_NAME = "your-cloud-name"
+$env:CLOUDINARY_API_KEY = "your-api-key"
+$env:CLOUDINARY_API_SECRET = "your-api-secret"
+$env:FIREBASE_SERVICE_ACCOUNT_JSON = Get-Content -Raw "C:\path\to\firebase-service-account.json"
+```
+
+If Cloudinary or Firebase is unavailable, Silingan keeps running and shows a clear upload/notification fallback rather than exposing a server crash to residents.
+
 ### 3. Running the React Frontend
 Open a second terminal at the repository root and run:
 ```powershell
@@ -180,9 +211,6 @@ Open your browser at `http://localhost:5173`.
 ## 🧪 Testing the Requirements
 
 1. Navigate to `http://localhost:5173`.
-2. Click **Create Account** and register test accounts:
-   - `juan@resident.com` with role **Resident**
-   - `kapitan@official.com` with role **Barangay Official**
-   - `admin@silingan.gov` with role **System Administrator**
+2. Click **Create Account** and register a resident test account. New public accounts always start as residents; an existing system administrator assigns official or administrator roles through the protected role-management tools.
 3. Log in with each account and observe the role-tailored dashboards and navigation.
 4. Click **Log Out** to confirm secure termination of the session.
