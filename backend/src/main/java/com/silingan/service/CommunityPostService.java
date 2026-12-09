@@ -23,9 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.time.Duration;
+import java.time.Instant;
 
 @Service
 public class CommunityPostService {
+    private static final Duration DUPLICATE_CONCERN_WINDOW = Duration.ofMinutes(5);
     private final CommunityPostRepository postRepository;
     private final PostCommentRepository commentRepository;
     private final UserService userService;
@@ -88,6 +91,11 @@ public class CommunityPostService {
         }
         if (category == PostCategory.CONCERN && (photo == null || photo.isEmpty())) {
             throw ApiException.badRequest("A concern report requires at least one photo.");
+        }
+        if (category == PostCategory.CONCERN && postRepository.existsByAuthorIdAndCategoryAndBodyIgnoreCaseAndCreatedAtAfter(
+                author.getId(), category, request.body().trim(), Instant.now().minus(DUPLICATE_CONCERN_WINDOW))) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    "This concern was already submitted recently. Please wait before sending it again.");
         }
         if (category == PostCategory.CONCERN) {
             String boundary = author.getBarangay().getBoundaryGeoJson();

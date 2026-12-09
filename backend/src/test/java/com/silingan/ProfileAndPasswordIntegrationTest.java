@@ -7,6 +7,8 @@ import com.silingan.repository.FcmDeviceTokenRepository;
 import com.silingan.model.Barangay;
 import com.silingan.service.MailService;
 import com.silingan.service.PhotoUploadService;
+import com.silingan.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -439,6 +443,28 @@ class ProfileAndPasswordIntegrationTest {
                 "latitude", 10.40, "longitude", 123.95), token)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("The concern pin must be inside your selected barangay boundary."));
+    }
+
+    @Test
+    void concernRejectsDuplicateSubmissionsAndPhotoUploadFailures() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Concern Resilience Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.0,10.0],[124.0,10.0],[124.0,11.0],[123.0,11.0],[123.0,10.0]]]}");
+        barangay = barangayRepository.save(barangay);
+        String token = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token).andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), token).andExpect(status().isOk());
+        Map<String, Object> concern = Map.of("category", "CONCERN", "body", "Street light is broken",
+                "latitude", 10.5, "longitude", 123.5, "locationLabel", "Corner lot");
+        postConcernWithPhoto(concern, token).andExpect(status().isCreated());
+        postConcernWithPhoto(concern, token).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This concern was already submitted recently. Please wait before sending it again."));
+
+        doThrow(new ApiException(HttpStatus.BAD_GATEWAY, "Photo upload failed. Please try again."))
+                .when(photoUploadService).upload(any());
+        postConcernWithPhoto(Map.of("category", "CONCERN", "body", "Another issue needs evidence",
+                        "latitude", 10.6, "longitude", 123.6, "locationLabel", "Other corner"), token)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("Photo upload failed. Please try again."));
     }
 
     @Test
