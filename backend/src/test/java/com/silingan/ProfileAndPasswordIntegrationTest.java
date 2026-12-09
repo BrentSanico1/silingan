@@ -169,6 +169,18 @@ class ProfileAndPasswordIntegrationTest {
         assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.RESIDENT);
     }
 
+    /** Hardening regression: clients always receive predictable JSON for invalid and unauthenticated requests. */
+    @Test
+    void hardeningUsesConsistent400And401JsonResponses() throws Exception {
+        post("/api/auth/register", Map.of("name", "", "email", "not-an-email", "password", "short"), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mvc.perform(get("/api/users/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
     // ---------- Profile ----------
 
     @Test
