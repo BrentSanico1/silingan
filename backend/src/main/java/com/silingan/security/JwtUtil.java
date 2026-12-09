@@ -24,6 +24,9 @@ public class JwtUtil {
 
     public JwtUtil(@Value("${jwt.secret}") String secret,
                    @Value("${jwt.expirationMs}") long expirationMs) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured before the application can start.");
+        }
         // Pad secret to at least 32 bytes for HS256
         String paddedSecret = secret;
         while (paddedSecret.getBytes(StandardCharsets.UTF_8).length < 32) {

@@ -4,9 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.silingan.repository.PasswordResetTokenRepository;
 import com.silingan.repository.BarangayRepository;
 import com.silingan.repository.FcmDeviceTokenRepository;
+import com.silingan.repository.UserRepository;
 import com.silingan.model.Barangay;
+import com.silingan.model.Role;
+import com.silingan.model.User;
+import com.silingan.security.JwtUtil;
 import com.silingan.service.MailService;
 import com.silingan.service.PhotoUploadService;
+import com.silingan.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +35,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,6 +60,8 @@ class ProfileAndPasswordIntegrationTest {
     @Autowired PasswordResetTokenRepository tokenRepository;
     @Autowired BarangayRepository barangayRepository;
     @Autowired FcmDeviceTokenRepository fcmDeviceTokenRepository;
+    @Autowired UserRepository userRepository;
+    @Autowired JwtUtil jwtUtil;
     @MockBean MailService mailService;
     @MockBean PhotoUploadService photoUploadService;
 
@@ -103,7 +113,14 @@ class ProfileAndPasswordIntegrationTest {
                 Map.of("name", "Juan dela Cruz", "email", email, "password", PASSWORD, "role", role), null)
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("token").asText();
+        if ("RESIDENT".equals(role)) return json.readTree(body).get("token").asText();
+
+        // Privileged users are seeded directly for authorization tests. The public
+        // registration endpoint intentionally creates residents only.
+        User seededUser = userRepository.findByEmail(email).orElseThrow();
+        seededUser.setRole(Role.valueOf(role));
+        userRepository.save(seededUser);
+        return jwtUtil.generateToken(seededUser);
     }
 
     private ResultActions login(String email, String password) throws Exception {
@@ -140,6 +157,28 @@ class ProfileAndPasswordIntegrationTest {
         post("/api/auth/register", Map.of("name", "Weak", "email", uniqueEmail(), "password", "short"), null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("8-72 characters")));
+    }
+
+    @Test
+    void publicRegistrationAlwaysCreatesAResident() throws Exception {
+        String email = uniqueEmail();
+        post("/api/auth/register", Map.of("name", "Privilege Attempt", "email", email,
+                "password", PASSWORD, "role", "ADMIN"), null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("RESIDENT"));
+        assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.RESIDENT);
+    }
+
+    /** Hardening regression: clients always receive predictable JSON for invalid and unauthenticated requests. */
+    @Test
+    void hardeningUsesConsistent400And401JsonResponses() throws Exception {
+        post("/api/auth/register", Map.of("name", "", "email", "not-an-email", "password", "short"), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mvc.perform(get("/api/users/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").exists());
     }
 
     // ---------- Profile ----------
@@ -439,6 +478,28 @@ class ProfileAndPasswordIntegrationTest {
                 "latitude", 10.40, "longitude", 123.95), token)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("The concern pin must be inside your selected barangay boundary."));
+    }
+
+    @Test
+    void concernRejectsDuplicateSubmissionsAndPhotoUploadFailures() throws Exception {
+        Barangay barangay = new Barangay(null, "Z Concern Resilience Test", "Cebu City");
+        barangay.setBoundaryGeoJson("{\"type\":\"Polygon\",\"coordinates\":[[[123.0,10.0],[124.0,10.0],[124.0,11.0],[123.0,11.0],[123.0,10.0]]]}");
+        barangay = barangayRepository.save(barangay);
+        String token = register(uniqueEmail(), "RESIDENT");
+        put("/api/users/me/barangay", Map.of("barangayId", barangay.getId()), token).andExpect(status().isOk());
+        put("/api/users/me/location-confirmation", Map.of("confirmed", true), token).andExpect(status().isOk());
+        Map<String, Object> concern = Map.of("category", "CONCERN", "body", "Street light is broken",
+                "latitude", 10.5, "longitude", 123.5, "locationLabel", "Corner lot");
+        postConcernWithPhoto(concern, token).andExpect(status().isCreated());
+        postConcernWithPhoto(concern, token).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This concern was already submitted recently. Please wait before sending it again."));
+
+        doThrow(new ApiException(HttpStatus.BAD_GATEWAY, "Photo upload failed. Please try again."))
+                .when(photoUploadService).upload(any());
+        postConcernWithPhoto(Map.of("category", "CONCERN", "body", "Another issue needs evidence",
+                        "latitude", 10.6, "longitude", 123.6, "locationLabel", "Other corner"), token)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("Photo upload failed. Please try again."));
     }
 
     @Test
